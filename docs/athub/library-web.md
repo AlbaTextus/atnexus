@@ -25,7 +25,7 @@
 浏览器不再申请 ATHub 专用短时 bearer 凭证。读取正式内容直连
 `NEXT_PUBLIC_ATHUB_API_URL` 的 `/api/v5/*`，读取历史和贡献者直连
 `NEXT_PUBLIC_CREATPLAT_API_URL` 的 `/api/v4/history` 与 `/api/v4/contributors`。
-两个公开地址都必须与账户入口共享同一 Cookie 主机范围，本地统一使用 localhost。
+两个公开地址都必须与账户入口共享同一 Cookie 主机范围。
 聚合入口下的各模块校验 OAuth session 与账户状态，再执行各自的权限规则。退出或账户禁用后拒绝后续访问。
 网站请求不生成个人 Key，不计入外部 Key 的调用额度；外部 Key 的生命周期与校验归 OAuth。
 

@@ -157,7 +157,7 @@ export function AccountKeys() {
     <ATHubUsagePanel usage={usage} days={days} loading={loading} onDaysChange={setDays} showQuota />
 
     <Card><CardHeader><CardTitle>最近调用</CardTitle></CardHeader><CardContent>
-      {callsError ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{callsError}<Button variant="link" onClick={() => setRevision(value => value + 1)}>重试</Button></AlertDescription></Alert> : callsLoading ? <Skeleton className="h-40 w-full" /> : !calls.length ? <p className="py-6 text-center text-muted-foreground">暂无调用记录</p> :
+      {callsError ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{callsError}<Button variant="link" onClick={() => setRevision(value => value + 1)}>重试</Button></AlertDescription></Alert> : !calls.length && callsLoading ? <Skeleton className="h-40 w-full" /> : !calls.length ? <p className="py-6 text-center text-muted-foreground">暂无调用记录</p> :
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
           <thead className="text-xs text-muted-foreground"><tr className="border-b">{["时间", "接口", "状态", "耗时"].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 pb-3 font-normal first:pl-0 last:pr-0">{label}</th>)}</tr></thead>
           <tbody>{calls.map(call => <tr key={call.id} className="border-b last:border-0">

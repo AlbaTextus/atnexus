@@ -30,7 +30,7 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.creatplat-brand > svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--primary); stroke-width: 1.6; }
+.creatplat-brand > svg { width: 22px; height: 22px; flex-shrink: 0; stroke-width: 1.6; }
 .creatplat-sidebar-body { flex: 1; min-height: 0; padding: 18px 16px; overflow-y: auto; }
 .creatplat-search { position: relative; margin-bottom: 22px; }
 .creatplat-search > svg { position: absolute; z-index: 1; top: 50%; left: 12px; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
@@ -41,10 +41,9 @@
 .creatplat-group-toggle > svg[data-open="true"] { transform: rotate(0); }
 .creatplat-navigation { display: flex; flex-direction: column; gap: 5px; }
 .creatplat-nav-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 9px; font-size: 14px; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease; }
-.creatplat-nav-item > svg { width: 19px; height: 19px; flex-shrink: 0; color: var(--muted-foreground); stroke-width: 1.6; }
+.creatplat-nav-item > svg { width: 19px; height: 19px; flex-shrink: 0; stroke-width: 1.6; }
 .creatplat-nav-item:hover, .creatplat-nav-item[aria-current="page"] { background: color-mix(in srgb, var(--foreground) 5%, var(--background)); }
 .creatplat-nav-item[aria-current="page"] { font-weight: 500; }
-.creatplat-nav-item[aria-current="page"] > svg { color: var(--primary); }
 .creatplat-search-empty { padding: 12px; color: var(--muted-foreground); font-size: 13px; }
 .creatplat-sidebar-footer { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-top: 1px solid var(--border); }
 .creatplat-sidebar-controls { display: flex; align-items: center; justify-content: space-between; padding-inline: 4px; }

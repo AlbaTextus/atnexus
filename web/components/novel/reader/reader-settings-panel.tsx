@@ -2,9 +2,12 @@
 
 import { Minus, Plus, RotateCcw, X } from "lucide-react"
 import { Slider } from "@/components/ui/slider"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   READER_FONT_OPTIONS,
   READER_THEME_OPTIONS,
+  type ReaderFont,
+  type ReaderMode,
   type ReaderPageLayout,
   type ReaderSettings,
 } from "@/lib/novel/reading"
@@ -19,15 +22,17 @@ type Props = {
 
 const sliderValue = (value: number | readonly number[]) => (Array.isArray(value) ? value[0] : value)
 
-/** Collapsible reading settings drawer/sidebar for theme, typography, spacing, and reading mode. */
+/** Centered floating modal for theme, typography, spacing, and reading mode settings. */
 export function ReaderSettingsPanel({ settings, onChange, onReset, open, onClose }: Props) {
-  return <aside className={`novel-reader-settings${open ? " is-open" : ""}`} aria-label="阅读设置" aria-hidden={!open || undefined} inert={!open || undefined}>
+  if (!open) return null
+
+  return <section className="novel-reader-popover is-settings" role="dialog" aria-label="阅读设置">
     <div className="novel-reader-panel-header">
       <div className="novel-reader-panel-title">
         <h2>阅读设置</h2>
       </div>
       <div className="novel-reader-panel-actions">
-        <button type="button" className="novel-reader-icon-btn" onClick={onClose} title="收起阅读设置" aria-label="收起阅读设置">
+        <button type="button" className="novel-reader-icon-btn" onClick={onClose} title="关闭阅读设置" aria-label="关闭阅读设置">
           <X aria-hidden="true" />
         </button>
       </div>
@@ -63,23 +68,26 @@ export function ReaderSettingsPanel({ settings, onChange, onReset, open, onClose
 
       <section className="novel-reader-setting-group" aria-labelledby="reader-setting-font">
         <h3 id="reader-setting-font">字体</h3>
-        <div className="novel-reader-segmented" role="radiogroup" aria-label="字体">
-          {READER_FONT_OPTIONS.map(option => {
-            const active = settings.font === option.id
-            return <button
+        <ToggleGroup
+          value={[settings.font]}
+          onValueChange={values => { if (values[0]) onChange({ font: values[0] as ReaderFont }) }}
+          variant="pill"
+          size="default"
+          spacing={1}
+          className="novel-reader-pill-group is-full"
+          aria-labelledby="reader-setting-font"
+        >
+          {READER_FONT_OPTIONS.map(option => (
+            <ToggleGroupItem
               key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              className="novel-reader-seg-btn"
-              data-active={active || undefined}
+              value={option.id}
+              className="flex-1"
               style={{ fontFamily: option.family }}
-              onClick={() => onChange({ font: option.id })}
             >
               {option.label}
-            </button>
-          })}
-        </div>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </section>
 
       <section className="novel-reader-setting-group" aria-labelledby="reader-setting-fontsize">
@@ -152,61 +160,48 @@ export function ReaderSettingsPanel({ settings, onChange, onReset, open, onClose
 
       <section className="novel-reader-setting-group" aria-labelledby="reader-setting-mode">
         <h3 id="reader-setting-mode">阅读方式</h3>
-        <div className="novel-reader-segmented" role="radiogroup" aria-label="阅读方式">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={settings.mode === "paged"}
-            className="novel-reader-seg-btn"
-            data-active={settings.mode === "paged" || undefined}
-            onClick={() => onChange({ mode: "paged" })}
-          >
-            翻页
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={settings.mode === "scroll"}
-            className="novel-reader-seg-btn"
-            data-active={settings.mode === "scroll" || undefined}
-            onClick={() => onChange({ mode: "scroll" })}
-          >
-            滚动
-          </button>
-        </div>
+        <ToggleGroup
+          value={[settings.mode]}
+          onValueChange={values => { if (values[0]) onChange({ mode: values[0] as ReaderMode }) }}
+          variant="pill"
+          size="default"
+          spacing={1}
+          className="novel-reader-pill-group is-full"
+          aria-labelledby="reader-setting-mode"
+        >
+          <ToggleGroupItem value="paged" className="flex-1">翻页</ToggleGroupItem>
+          <ToggleGroupItem value="scroll" className="flex-1">滚动</ToggleGroupItem>
+        </ToggleGroup>
       </section>
 
       {settings.mode === "paged" && <section className="novel-reader-setting-group" aria-labelledby="reader-setting-layout">
         <h3 id="reader-setting-layout">排列</h3>
-        <div className="novel-reader-segmented" role="radiogroup" aria-label="页面排列">
+        <ToggleGroup
+          value={[settings.pageLayout]}
+          onValueChange={values => { if (values[0]) onChange({ pageLayout: values[0] as ReaderPageLayout }) }}
+          variant="pill"
+          size="default"
+          spacing={1}
+          className="novel-reader-pill-group is-full"
+          aria-labelledby="reader-setting-layout"
+        >
           {([
             ["auto", "自动"],
             ["single", "单页"],
             ["double", "双页"],
-          ] as [ReaderPageLayout, string][]).map(([id, label]) => {
-            const active = settings.pageLayout === id
-            return <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              className="novel-reader-seg-btn"
-              data-active={active || undefined}
-              onClick={() => onChange({ pageLayout: id })}
-            >
-              {label}
-            </button>
-          })}
-        </div>
+          ] as [ReaderPageLayout, string][]).map(([id, label]) => (
+            <ToggleGroupItem key={id} value={id} className="flex-1">{label}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </section>}
     </div>
 
     <div className="novel-reader-settings-footer">
-      <span className="novel-reader-settings-note">阅读设置仅保存在当前设备</span>
+      <span className="novel-reader-settings-note">仅保存在当前设备</span>
       <button type="button" className="novel-reader-reset-btn" onClick={onReset}>
         <RotateCcw aria-hidden="true" />
         <span>恢复默认</span>
       </button>
     </div>
-  </aside>
+  </section>
 }

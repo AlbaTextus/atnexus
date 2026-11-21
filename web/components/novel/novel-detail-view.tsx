@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "next-view-transitions";
 import { NovelCover } from "./novel-cover";
 import { MotionConfig } from "framer-motion";
-import { Archive, BookOpen, BookOpenText, CircleCheck, CircleEllipsis, ListTree, RotateCcw, Tags, UserRound } from "lucide-react";
+import { Archive, BookMarked, CircleCheck, CircleEllipsis, ListTree, ScrollText, Share2, Tags, UserRound } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import { GallerySection } from "./gallery-section";
 import { ChapterTree } from "./chapter-tree";
 import { AuthorSection } from "./author-section";
 import { ContentSectionHeading } from "./content-section-heading";
+import { NovelShareDialog } from "./novel-share-dialog";
 import type { NovelDetailModel } from "@/lib/novel/novel-view-models";
 import { chapterReadHref, groupTocByVolume, loadReadingProgress } from "@/lib/novel/reading";
 import { NovelEditable, NovelEditToolbar, useNovelEditor, useNovelPending } from "@/components/novel/novel-inline-editor";
@@ -26,6 +27,7 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
   const summaryPending = useNovelPending("summary").length > 0;
   const novel = editor?.preview ? {...savedNovel, ...editor.preview} : savedNovel;
   const [cover,setCover]=useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [failedBackdrop,setFailedBackdrop]=useState<string | null>(null);
   const [resumeChapterId, setResumeChapterId] = useState<number | null>(null);
   const novelId = Number(novel.id);
@@ -57,16 +59,36 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
       <NovelPendingChanges field="title"/>
       <div className="novel-book-author"><span className="novel-author-role"><UserRound aria-hidden="true"/>作者</span><span className="author-name"><NovelEditable field="authorId">{novel.authorId === null ? novel.author : <Link className="novel-author-link" href={`/library?authorId=${novel.authorId}`}>{novel.author}</Link>}</NovelEditable></span></div>
       <NovelPendingChanges field="authorId"/>
-      {!catalogLoading && primaryChapter && <div className="novel-book-read-actions">
-        <Link href={chapterReadHref(novelId, primaryChapter.volumeId, primaryChapter.id)} className="novel-read-primary">
-          <BookOpen aria-hidden="true" />
-          <span>{resumeChapter ? "继续阅读" : "开始阅读"}</span>
-        </Link>
-        {resumeChapter && firstChapter && resumeChapter.id !== firstChapter.id && <Link href={chapterReadHref(novelId, firstChapter.volumeId, firstChapter.id)} className="novel-read-secondary">
-          <RotateCcw aria-hidden="true" />
-          <span>从头开始</span>
-        </Link>}
-        {resumeChapter && <span className="novel-read-resume-title" title={resumeChapter.title}>上次读到：{resumeChapter.title}</span>}
+      {!catalogLoading && <div className="novel-book-read-actions">
+        {primaryChapter && <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                href={chapterReadHref(novelId, primaryChapter.volumeId, primaryChapter.id)}
+                className="novel-read-primary"
+                aria-label={resumeChapter ? "继续阅读" : "开始阅读"}
+              />
+            }
+          >
+            <BookMarked aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{resumeChapter ? "继续阅读" : "开始阅读"}</TooltipContent>
+        </Tooltip>}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="novel-share-trigger"
+                aria-label="分享作品"
+                onClick={() => setShareOpen(true)}
+              />
+            }
+          >
+            <Share2 aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>生成分享图</TooltipContent>
+        </Tooltip>
       </div>}
     </div>
   </section>
@@ -86,7 +108,7 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
   <ContributorsCard novelId={novel.id} creator={novel.contributions?.creator} contributors={novel.contributions?.contributors} actions={actions}/>
   </aside>
   <div className="main-column">
-    {(novel.synopsis.length > 0 || summaryPending || editor?.mode && editor.allowed) && <section className="panel introduction" aria-label="作品简介"><ContentSectionHeading icon={BookOpenText}>简介</ContentSectionHeading><div className="synopsis"><NovelEditable field="summary" block>{novel.synopsis.length ? novel.synopsis.map((p,i)=><p key={i}>{p}</p>) : "暂无简介"}</NovelEditable></div><NovelPendingChanges field="summary" current={savedNovel.rawSummary ?? ""}/></section>}
+    {(novel.synopsis.length > 0 || summaryPending || editor?.mode && editor.allowed) && <section className="panel introduction" aria-label="作品简介"><ContentSectionHeading icon={ScrollText}>简介</ContentSectionHeading><div className="synopsis"><NovelEditable field="summary" block>{novel.synopsis.length ? novel.synopsis.map((p,i)=><p key={i}>{p}</p>) : "暂无简介"}</NovelEditable></div><NovelPendingChanges field="summary" current={savedNovel.rawSummary ?? ""}/></section>}
     <GallerySection novelId={Number(novel.id)}/>
   </div>
     {catalogLoading || catalogError ? <section className="panel novel-chapter-catalog" aria-labelledby="novel-catalog-heading">
@@ -96,5 +118,7 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
     <AuthorSection key={`${novel.id}:${novel.authorId}`} novelId={novel.id} authorId={novel.authorId}/>
   </div></div>
   </main>
-  <Dialog open={cover} onOpenChange={setCover}><DialogContent><DialogHeader><DialogTitle>作品封面</DialogTitle><DialogDescription>{novel.title}</DialogDescription></DialogHeader><NovelCover src={novel.cover} title={novel.title} full/></DialogContent></Dialog></MotionConfig>;
+  <Dialog open={cover} onOpenChange={setCover}><DialogContent><DialogHeader><DialogTitle>作品封面</DialogTitle><DialogDescription>{novel.title}</DialogDescription></DialogHeader><NovelCover src={novel.cover} title={novel.title} full/></DialogContent></Dialog>
+  <NovelShareDialog novel={novel} open={shareOpen} onOpenChange={setShareOpen} />
+  </MotionConfig>;
 }

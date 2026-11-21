@@ -34,7 +34,7 @@ export function CopyField({ label, value, secret = false, onCopy, onCopyError }:
     onCopy?.()
   }
   const inputProps = { id, value, readOnly: true, "aria-label": label, onFocus: (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select() }
-  const copyButton = <InputGroupButton size="icon-sm" aria-label={`复制 ${label}`} onClick={copy}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</InputGroupButton>
+  const copyButton = <InputGroupButton size="icon-sm" aria-label={`复制 ${label}`} onClick={copy}>{copied ? <Check className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="text-sky-600 dark:text-sky-400" aria-hidden="true" />}</InputGroupButton>
   return <Field>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     {secret ? <InputGroupPassword {...inputProps} label="密钥">{copyButton}</InputGroupPassword>

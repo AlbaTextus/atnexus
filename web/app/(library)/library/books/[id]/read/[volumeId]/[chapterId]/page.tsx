@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { NovelReaderPage } from "@/components/novel/novel-reader"
 import { isPositiveIntParam, isVolumeParam } from "@/lib/novel/reading"
 
 export const metadata: Metadata = { title: "阅读 · atnexus" }
@@ -12,5 +11,5 @@ export default async function ReadChapterPage({ params }: { params: Params }) {
   if (!isPositiveIntParam(id) || !isVolumeParam(volumeId) || !isPositiveIntParam(chapterId)) {
     notFound()
   }
-  return <NovelReaderPage novelId={Number(id)} volumeId={Number(volumeId)} chapterId={Number(chapterId)} />
+  return null
 }

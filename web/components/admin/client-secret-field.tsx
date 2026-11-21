@@ -58,13 +58,13 @@ export function ClientSecretField({ applicationId, available, busy, onRotate }: 
   return <Field>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <FieldLabel htmlFor={id}>Client Secret</FieldLabel>
-      <Button type="button" variant="outline" size="sm" disabled={busy || loading} onClick={onRotate}><RotateCw data-icon="inline-start" />重置密钥</Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy || loading} onClick={onRotate}><RotateCw data-icon="inline-start" className="text-amber-600 dark:text-amber-400" />重置密钥</Button>
     </div>
     <InputGroup className="h-11" aria-busy={loading}>
       <InputGroupInput id={id} aria-describedby={`${id}-help`} type={secret === null ? "password" : "text"} value={secret ?? ""} placeholder="••••••••••••••••••••••••" readOnly autoComplete="off" spellCheck={false} onFocus={event => event.currentTarget.select()} />
       <InputGroupAddon align="inline-end">
-        <InputGroupButton size="icon-sm" aria-label={secret === null ? "显示密钥" : "隐藏密钥"} aria-controls={id} aria-pressed={secret !== null} disabled={busy || loading || !available} onClick={() => void readSecret(false)}>{loading ? <Spinner aria-hidden="true" /> : secret === null ? <Eye /> : <EyeOff />}</InputGroupButton>
-        <InputGroupButton size="icon-sm" aria-label="复制 Client Secret" disabled={busy || loading || !available} onClick={() => void readSecret(true)}>{copied ? <Check /> : <Copy />}</InputGroupButton>
+        <InputGroupButton size="icon-sm" aria-label={secret === null ? "显示密钥" : "隐藏密钥"} aria-controls={id} aria-pressed={secret !== null} disabled={busy || loading || !available} onClick={() => void readSecret(false)}>{loading ? <Spinner aria-hidden="true" /> : secret === null ? <Eye className="text-violet-600 dark:text-violet-400" /> : <EyeOff className="text-violet-600 dark:text-violet-400" />}</InputGroupButton>
+        <InputGroupButton size="icon-sm" aria-label="复制 Client Secret" disabled={busy || loading || !available} onClick={() => void readSecret(true)}>{copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy className="text-sky-600 dark:text-sky-400" />}</InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
     <FieldDescription id={`${id}-help`}>{available ? "点击眼睛查看密钥，也可以直接复制。" : "旧密钥没有可查看的副本。重置后可随时查看，请同步更新子系统配置。"}</FieldDescription>

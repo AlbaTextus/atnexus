@@ -2,34 +2,38 @@
 
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react"
 import { Link } from "next-view-transitions"
-import { useRouter } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import {
   ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   LibraryBig,
-  ListTree,
   Maximize2,
   Minimize2,
+  PanelLeftClose,
   Search,
-  SlidersHorizontal,
+  Settings,
   X,
 } from "lucide-react"
 import { ContentFailure, NovelAccessGate, useNovelAccess } from "@/components/novel/novel-access"
 import { ReaderTocPanel } from "@/components/novel/reader/reader-toc-panel"
 import { ReaderSettingsPanel } from "@/components/novel/reader/reader-settings-panel"
+import { ReaderInfoPopover } from "@/components/novel/reader/reader-info-popover"
 import { Slider } from "@/components/ui/slider"
-import { contentDate, type Chapter, type Novel, type TableOfContents } from "@/lib/athub/athub-client"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { type Chapter, type ContentAuthor, type Novel, type TableOfContents } from "@/lib/athub/athub-client"
 import {
   DEFAULT_READER_SETTINGS,
   READER_FONT_OPTIONS,
@@ -37,6 +41,8 @@ import {
   countNonWhitespaceChars,
   findChapterMatches,
   groupTocByVolume,
+  isPositiveIntParam,
+  isVolumeParam,
   loadReaderSettings,
   loadReadingProgress,
   parseChapterLines,
@@ -84,6 +90,53 @@ function renderHighlightedText(
   return { nodes: <Fragment>{parts}</Fragment>, nextOccurrence: occ }
 }
 
+/** Memoized chapter block in continuous scroll mode so appended chapters stay 60fps. */
+const StreamChapterArticle = memo(function StreamChapterArticle({
+  chapter,
+  showDivider,
+  isActive,
+  searchQuery,
+  activeMatchOcc,
+  articleStyle,
+}: {
+  chapter: Chapter
+  showDivider: boolean
+  isActive: boolean
+  searchQuery: string
+  activeMatchOcc: number | null
+  articleStyle: CSSProperties
+}) {
+  const lines = useMemo(() => parseChapterLines(chapter.content), [chapter.content])
+  const body = useMemo(() => {
+    let runningOcc = 0
+    return lines.map(line => {
+      if (line.blank) return <div key={line.index} className="novel-reader-blank" aria-hidden="true" />
+      if (!isActive || !searchQuery.trim()) return <p key={line.index} data-line-index={line.index}>{line.text}</p>
+      const { nodes, nextOccurrence } = renderHighlightedText(line.text, searchQuery, runningOcc, activeMatchOcc)
+      runningOcc = nextOccurrence
+      return <p key={line.index} data-line-index={line.index}>{nodes}</p>
+    })
+  }, [lines, isActive, searchQuery, activeMatchOcc])
+
+  return <article className="novel-reader-article" data-stream-chapter-id={chapter.id} style={articleStyle}>
+    {showDivider && <header className="novel-reader-stream-divider">
+      <span>{chapter.title}</span>
+    </header>}
+    <div className="novel-reader-prose">{body}</div>
+  </article>
+})
+
+/** Persistent reader shell across chapter route transitions for the same book. */
+export function NovelReaderRouteShell({ novelId, children }: { novelId: number; children: ReactNode }) {
+  const params = useParams<{ volumeId?: string; chapterId?: string }>()
+  const volumeParam = typeof params.volumeId === "string" ? params.volumeId : ""
+  const chapterParam = typeof params.chapterId === "string" ? params.chapterId : ""
+  if (!isVolumeParam(volumeParam) || !isPositiveIntParam(chapterParam)) {
+    return <>{children}</>
+  }
+  return <NovelReaderPage novelId={novelId} volumeId={Number(volumeParam)} chapterId={Number(chapterParam)} />
+}
+
 /** Authenticated wrapper for the novel reading page. */
 export function NovelReaderPage({ novelId, volumeId, chapterId }: Props) {
   return <div className="novel-demo novel-reader-root">
@@ -103,18 +156,31 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
   const pagedTrackRef = useRef<HTMLDivElement>(null)
   const pendingLandingRef = useRef<"start" | "last">("start")
   const restoredChapterRef = useRef<number | null>(null)
+  const prevScrollTopRef = useRef(0)
+  const restoringScrollRef = useRef(false)
+  const skipScrollResetRef = useRef(false)
+  const scrollSyncedChapterRef = useRef<number | null>(null)
+  const appendingIdRef = useRef<number | null>(null)
 
   const [book, setBook] = useState<Novel | null>(null)
+  const [author, setAuthor] = useState<ContentAuthor | null>(null)
   const [toc, setToc] = useState<TableOfContents | null>(null)
   const [metaError, setMetaError] = useState("")
   const [metaRevision, setMetaRevision] = useState(0)
 
   const [chapter, setChapter] = useState<Chapter | null>(null)
+  const [streamChapters, setStreamChapters] = useState<Chapter[]>([])
+  const [activeChapterId, setActiveChapterId] = useState(chapterId)
   const [chapterLoading, setChapterLoading] = useState(true)
   const [chapterError, setChapterError] = useState("")
   const [chapterRevision, setChapterRevision] = useState(0)
+  const [appendingNext, setAppendingNext] = useState(false)
+  const [appendError, setAppendError] = useState("")
+  const streamChaptersRef = useRef<Chapter[]>([])
+  streamChaptersRef.current = streamChapters
 
   const [tocOpen, setTocOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_READER_SETTINGS)
   const [settingsHydrated, setSettingsHydrated] = useState(false)
@@ -133,7 +199,6 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
   useEffect(() => {
     setSettings(loadReaderSettings())
     setSettingsHydrated(true)
-    if (window.innerWidth >= 1120) setTocOpen(true)
   }, [])
 
   useEffect(() => {
@@ -171,10 +236,17 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
     saveReaderSettings(DEFAULT_READER_SETTINGS)
   }, [])
 
-  // Load book metadata and table of contents once per novelId.
+  const closePopovers = useCallback(() => {
+    setSearchOpen(false)
+    setInfoOpen(false)
+    setSettingsOpen(false)
+  }, [])
+
+  // Load book metadata, table of contents, and author once per novelId.
   useEffect(() => {
     const controller = new AbortController()
     setMetaError("")
+    setAuthor(null)
     Promise.all([
       request<Novel>(`/api/v5/novelinfo?id=${novelId}`, controller.signal),
       request<TableOfContents>(`/api/v5/toc?novelId=${novelId}`, controller.signal),
@@ -183,6 +255,11 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         if (controller.signal.aborted) return
         setBook(novelData)
         setToc(tocData)
+        if (novelData.authorId !== null) {
+          void request<ContentAuthor>(`/api/v5/authors?id=${novelData.authorId}`, controller.signal)
+            .then(value => { if (!controller.signal.aborted) setAuthor(value) })
+            .catch(() => { /* Author name falls back to authorId when unavailable. */ })
+        }
       })
       .catch(reason => {
         if (!controller.signal.aborted) setMetaError(reason instanceof Error ? reason.message : "作品目录加载失败。")
@@ -194,9 +271,14 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
     () => groupTocByVolume(toc?.volumes || [], toc?.chapters || []),
     [toc],
   )
-  const currentIndex = useMemo(
-    () => orderedChapters.findIndex(item => item.id === chapterId),
+  const effectiveChapterId = settings.mode === "scroll" ? activeChapterId : chapterId
+  const routeSummary = useMemo(
+    () => orderedChapters.find(item => item.id === chapterId) ?? null,
     [orderedChapters, chapterId],
+  )
+  const currentIndex = useMemo(
+    () => orderedChapters.findIndex(item => item.id === effectiveChapterId),
+    [orderedChapters, effectiveChapterId],
   )
   const currentSummary = currentIndex >= 0 ? orderedChapters[currentIndex] : null
   const prevChapter = currentIndex > 0 ? orderedChapters[currentIndex - 1] : null
@@ -204,32 +286,57 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
   const currentVolume = currentSummary?.volumeId !== null && currentSummary?.volumeId !== undefined
     ? orderedVolumes.find(vol => vol.id === currentSummary.volumeId) ?? null
     : null
+  const activeChapter = useMemo(
+    () => (settings.mode === "scroll" ? streamChapters.find(item => item.id === effectiveChapterId) : null) ?? chapter,
+    [settings.mode, streamChapters, effectiveChapterId, chapter],
+  )
+  const nextStreamSummary = useMemo(() => {
+    const last = streamChapters[streamChapters.length - 1]
+    if (!last) return null
+    const idx = orderedChapters.findIndex(item => item.id === last.id)
+    return idx >= 0 && idx < orderedChapters.length - 1 ? orderedChapters[idx + 1] : null
+  }, [streamChapters, orderedChapters])
 
   // Keep the URL canonical when a user opens an outdated or mismatched volumeId segment.
   useEffect(() => {
-    if (!toc || !currentSummary) return
-    const expected = currentSummary.volumeId ?? 0
+    if (!toc || !routeSummary) return
+    const expected = routeSummary.volumeId ?? 0
     if (expected !== volumeId) {
-      router.replace(chapterReadHref(novelId, currentSummary.volumeId, currentSummary.id), { scroll: false })
+      router.replace(chapterReadHref(novelId, routeSummary.volumeId, routeSummary.id), { scroll: false })
     }
-  }, [toc, currentSummary, volumeId, novelId, router])
+  }, [toc, routeSummary, volumeId, novelId, router])
 
   // Fetch the active chapter body on demand using its (novelId, order).
   useEffect(() => {
     if (!toc) return
-    if (!currentSummary) {
+    if (scrollSyncedChapterRef.current === chapterId) {
+      scrollSyncedChapterRef.current = null
+      const matched = streamChaptersRef.current.find(item => item.id === chapterId)
+      if (matched) {
+        skipScrollResetRef.current = true
+        setChapter(matched)
+        return
+      }
+    }
+    setActiveChapterId(chapterId)
+    if (!routeSummary) {
       setChapter(null)
+      setStreamChapters([])
       setChapterLoading(false)
       setChapterError("")
       return
     }
     const controller = new AbortController()
+    appendingIdRef.current = null
+    setAppendingNext(false)
+    setAppendError("")
     setChapterLoading(true)
     setChapterError("")
-    request<Chapter>(`/api/v5/content?novelId=${novelId}&order=${currentSummary.order}`, controller.signal)
+    request<Chapter>(`/api/v5/content?novelId=${novelId}&order=${routeSummary.order}`, controller.signal)
       .then(data => {
         if (controller.signal.aborted) return
         setChapter(data)
+        setStreamChapters([data])
         setChapterLoading(false)
       })
       .catch(reason => {
@@ -239,7 +346,7 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         }
       })
     return () => controller.abort()
-  }, [toc, currentSummary, novelId, request, chapterRevision])
+  }, [toc, chapterId, routeSummary, novelId, request, chapterRevision])
 
   // Update document title and persist reading progress when a chapter loads.
   useEffect(() => {
@@ -248,19 +355,32 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
   }, [book, currentSummary])
 
   useEffect(() => {
-    if (!chapter || !currentSummary) return
+    if (!chapter || !routeSummary) return
+    if (skipScrollResetRef.current) {
+      skipScrollResetRef.current = false
+      return
+    }
     const existing = loadReadingProgress(novelId)
     const isSameSaved = existing?.chapterId === chapter.id
     const initialRatio = isSameSaved ? existing.scrollRatio : 0
     if (restoredChapterRef.current === null && isSameSaved && initialRatio > 0.02 && settings.mode === "scroll") {
+      restoringScrollRef.current = true
       requestAnimationFrame(() => {
         const el = scrollStageRef.current
-        if (!el) return
+        if (!el) {
+          restoringScrollRef.current = false
+          return
+        }
         const maxScroll = el.scrollHeight - el.clientHeight
-        if (maxScroll > 0) el.scrollTop = Math.round(maxScroll * initialRatio)
+        if (maxScroll > 0) {
+          el.scrollTop = Math.round(maxScroll * initialRatio)
+          prevScrollTopRef.current = el.scrollTop
+        }
+        requestAnimationFrame(() => { restoringScrollRef.current = false })
       })
     } else if (settings.mode === "scroll" && scrollStageRef.current) {
       scrollStageRef.current.scrollTop = 0
+      prevScrollTopRef.current = 0
       setScrollRatio(0)
     }
     restoredChapterRef.current = chapter.id
@@ -272,10 +392,10 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
       scrollRatio: initialRatio,
       updatedAt: Date.now(),
     })
-  }, [chapter, currentSummary, novelId, settings.mode])
+  }, [chapter, routeSummary, novelId, settings.mode])
 
-  const parsedLines = useMemo(() => (chapter ? parseChapterLines(chapter.content) : []), [chapter])
-  const chapterWordCount = useMemo(() => (chapter ? countNonWhitespaceChars(chapter.content) : 0), [chapter])
+  const parsedLines = useMemo(() => (activeChapter ? parseChapterLines(activeChapter.content) : []), [activeChapter])
+  const chapterWordCount = useMemo(() => (activeChapter ? countNonWhitespaceChars(activeChapter.content) : 0), [activeChapter])
   const tocSearchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     if (!q) return []
@@ -306,7 +426,7 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
       : Math.min(width, settings.contentWidth)
     const colWidth = columns === 2
       ? Math.max(240, Math.floor((usableWidth - colGap) / 2))
-      : Math.max(260, Math.floor(usableWidth))
+      : Math.max(200, Math.floor(usableWidth))
     const frameWidth = columns === 2 ? colWidth * 2 + colGap : colWidth
     const stride = frameWidth + colGap
 
@@ -325,7 +445,7 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
     const observer = new ResizeObserver(recomputePagedLayout)
     observer.observe(viewport)
     return () => observer.disconnect()
-  }, [settings.mode, tocOpen, settingsOpen, recomputePagedLayout])
+  }, [settings.mode, tocOpen, recomputePagedLayout])
 
   useLayoutEffect(() => {
     if (settings.mode !== "paged" || chapterLoading || !chapter) return
@@ -370,26 +490,100 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
     }
   }, [pageIndex, totalPages, nextChapter, prevChapter, navigateToChapter])
 
-  // Persist scroll progress gently while scrolling.
+  // Append the next chapter seamlessly below the current stream in scroll mode.
+  const appendNextChapter = useCallback(() => {
+    if (!nextStreamSummary || settings.mode !== "scroll" || chapterLoading) return
+    if (appendingIdRef.current !== null) return
+    if (streamChaptersRef.current.some(item => item.id === nextStreamSummary.id)) return
+    const target = nextStreamSummary
+    appendingIdRef.current = target.id
+    setAppendingNext(true)
+    setAppendError("")
+    void request<Chapter>(`/api/v5/content?novelId=${novelId}&order=${target.order}`)
+      .then(data => {
+        setStreamChapters(prev => (prev.some(item => item.id === data.id) ? prev : [...prev, data]))
+      })
+      .catch(reason => {
+        setAppendError(reason instanceof Error ? reason.message : "下一章加载失败。")
+      })
+      .finally(() => {
+        if (appendingIdRef.current === target.id) {
+          appendingIdRef.current = null
+          setAppendingNext(false)
+        }
+      })
+  }, [chapterLoading, nextStreamSummary, novelId, request, settings.mode])
+
+  // Prefill the scroll stage when the rendered chapters do not yet overflow enough.
+  useEffect(() => {
+    if (settings.mode !== "scroll" || chapterLoading || !nextStreamSummary || appendError) return
+    const el = scrollStageRef.current
+    if (!el) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 480) {
+      appendNextChapter()
+    }
+  }, [settings.mode, chapterLoading, streamChapters, nextStreamSummary, appendError, appendNextChapter, settings.fontSize, settings.lineHeight, settings.contentWidth])
+
+  // Persist scroll progress, track the active chapter in stream, and prefetch next chapter near bottom.
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleScroll = useCallback(() => {
     const el = scrollStageRef.current
-    if (!el || !chapter) return
-    const maxScroll = el.scrollHeight - el.clientHeight
-    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 1
+    if (!el || settings.mode !== "scroll" || streamChaptersRef.current.length === 0) return
+    prevScrollTopRef.current = el.scrollTop
+
+    const articles = Array.from(el.querySelectorAll<HTMLElement>("[data-stream-chapter-id]"))
+    let activeArticle: HTMLElement | null = articles[0] ?? null
+    let activeIndex = 0
+    if (el.scrollTop > 4) {
+      const probe = el.scrollTop + Math.min(140, el.clientHeight * 0.25)
+      for (let i = 0; i < articles.length; i++) {
+        if (articles[i].offsetTop <= probe) {
+          activeArticle = articles[i]
+          activeIndex = i
+        } else {
+          break
+        }
+      }
+    }
+
+    const detectedId = activeArticle ? Number(activeArticle.dataset.streamChapterId) : activeChapterId
+    const detectedChapter = streamChaptersRef.current.find(item => item.id === detectedId) ?? activeChapter
+    let ratio = 0
+    if (activeArticle) {
+      const start = activeArticle.offsetTop
+      const span = activeIndex === articles.length - 1
+        ? Math.max(1, el.scrollHeight - start - el.clientHeight)
+        : Math.max(1, activeArticle.offsetHeight)
+      ratio = Math.min(1, Math.max(0, (el.scrollTop - start) / span))
+    }
     setScrollRatio(ratio)
+
+    if (detectedChapter && detectedChapter.id !== activeChapterId) {
+      setActiveChapterId(detectedChapter.id)
+      const summary = orderedChapters.find(item => item.id === detectedChapter.id)
+      if (summary) {
+        scrollSyncedChapterRef.current = detectedChapter.id
+        window.history.replaceState(null, "", chapterReadHref(novelId, summary.volumeId, summary.id))
+      }
+    }
+
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 640 && !restoringScrollRef.current && !appendError) {
+      appendNextChapter()
+    }
+
+    if (!detectedChapter) return
     if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current)
     scrollSaveTimer.current = setTimeout(() => {
       saveReadingProgress(novelId, {
-        chapterId: chapter.id,
-        volumeId: chapter.volumeId,
-        order: chapter.order,
-        title: chapter.title,
+        chapterId: detectedChapter.id,
+        volumeId: detectedChapter.volumeId,
+        order: detectedChapter.order,
+        title: detectedChapter.title,
         scrollRatio: ratio,
         updatedAt: Date.now(),
       })
     }, 300)
-  }, [chapter, novelId])
+  }, [activeChapter, activeChapterId, appendError, appendNextChapter, novelId, orderedChapters, settings.mode])
 
   useEffect(() => () => { if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current) }, [])
 
@@ -413,13 +607,15 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         setPageIndex(targetPage)
       }
     })
-  }, [settings.mode, pagedMetrics.stride, totalPages])
+  }, [settings.mode, pagedMetrics.frameWidth, pagedMetrics.stride, totalPages])
 
-  // Keyboard shortcuts for chapter/page turns, TOC, settings, and search.
+  // Keyboard shortcuts for chapter/page turns, TOC, info, settings, and search.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault()
+        setInfoOpen(false)
+        setSettingsOpen(false)
         setSearchOpen(true)
         requestAnimationFrame(() => {
           searchInputRef.current?.focus()
@@ -428,9 +624,14 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         return
       }
       if (event.key === "Escape") {
-        if (searchOpen) { setSearchOpen(false); return }
-        if (settingsOpen) { setSettingsOpen(false); return }
-        if (tocOpen && window.innerWidth < 1120) { setTocOpen(false); return }
+        if (searchOpen || infoOpen || settingsOpen) {
+          closePopovers()
+          return
+        }
+        if (tocOpen) {
+          setTocOpen(false)
+          return
+        }
         return
       }
       const target = event.target as HTMLElement | null
@@ -451,15 +652,31 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
           if (nextChapter) { event.preventDefault(); navigateToChapter(nextChapter) }
         }
       }
-      if (event.key.toLowerCase() === "t" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        setTocOpen(v => !v)
-      } else if (event.key.toLowerCase() === "s" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        setSettingsOpen(v => !v)
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        const lower = event.key.toLowerCase()
+        if (lower === "t") {
+          setSearchOpen(false)
+          if (window.innerWidth < 1120) {
+            setInfoOpen(false)
+            setSettingsOpen(false)
+          }
+          setTocOpen(v => !v)
+        } else if (lower === "i") {
+          setSettingsOpen(false)
+          setSearchOpen(false)
+          if (window.innerWidth < 1120) setTocOpen(false)
+          setInfoOpen(v => !v)
+        } else if (lower === "s") {
+          setInfoOpen(false)
+          setSearchOpen(false)
+          if (window.innerWidth < 1120) setTocOpen(false)
+          setSettingsOpen(v => !v)
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [settings.mode, searchOpen, settingsOpen, tocOpen, turnPage, prevChapter, nextChapter, navigateToChapter])
+  }, [settings.mode, searchOpen, infoOpen, settingsOpen, tocOpen, closePopovers, turnPage, prevChapter, nextChapter, navigateToChapter])
 
   const toggleFullscreen = async () => {
     try {
@@ -470,9 +687,15 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
 
   const resolvedTheme = settings.theme === "system" ? (systemDark ? "night" : "default") : settings.theme
   const activeFontFamily = READER_FONT_OPTIONS.find(f => f.id === settings.font)?.family ?? READER_FONT_OPTIONS[0].family
+  const streamArticleStyle = useMemo<CSSProperties>(() => ({
+    maxWidth: `${settings.contentWidth}px`,
+    fontFamily: activeFontFamily,
+    fontSize: `${settings.fontSize}px`,
+    lineHeight: settings.lineHeight,
+  }), [settings.contentWidth, activeFontFamily, settings.fontSize, settings.lineHeight])
 
   const articleBody = useMemo(() => {
-    if (!chapter) return null
+    if (!activeChapter) return null
     let runningOcc = 0
     return parsedLines.map(line => {
       if (line.blank) return <div key={line.index} className="novel-reader-blank" aria-hidden="true" />
@@ -480,7 +703,7 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
       runningOcc = nextOccurrence
       return <p key={line.index} data-line-index={line.index}>{nodes}</p>
     })
-  }, [chapter, parsedLines, searchQuery, activeMatchOcc])
+  }, [activeChapter, parsedLines, searchQuery, activeMatchOcc])
 
   if (metaError) {
     return <div className="novel-reader-empty-state">
@@ -493,8 +716,35 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
     return <div className="novel-reader-empty-state" role="status">正在准备阅读环境…</div>
   }
 
-  const missingChapter = !currentSummary
+  const missingChapter = !routeSummary && !currentSummary
   const firstChapter = orderedChapters[0] ?? null
+  const bookProgress = orderedChapters.length > 0 && currentIndex >= 0
+    ? Math.round(((currentIndex + 1) / orderedChapters.length) * 100)
+    : null
+  const hasPopover = searchOpen || infoOpen || settingsOpen
+
+  const toggleToc = () => {
+    setSearchOpen(false)
+    if (window.innerWidth < 1120) {
+      setInfoOpen(false)
+      setSettingsOpen(false)
+    }
+    setTocOpen(v => !v)
+  }
+
+  const toggleInfo = () => {
+    setSearchOpen(false)
+    setSettingsOpen(false)
+    if (window.innerWidth < 1120) setTocOpen(false)
+    setInfoOpen(v => !v)
+  }
+
+  const toggleSettings = () => {
+    setSearchOpen(false)
+    setInfoOpen(false)
+    if (window.innerWidth < 1120) setTocOpen(false)
+    setSettingsOpen(v => !v)
+  }
 
   return <div
     ref={shellRef}
@@ -507,98 +757,31 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         <Link href={`/library/books/${novelId}`} className="novel-reader-icon-btn" title="返回作品详情" aria-label="返回作品详情">
           <ArrowLeft aria-hidden="true" />
         </Link>
-        <div className="novel-reader-book-meta">
-          <Link href={`/library/books/${novelId}`} className="novel-reader-book-title" title={book.title}>
-            {book.title}
-          </Link>
-          {currentSummary && <span className="novel-reader-chapter-crumb" title={currentSummary.title}>
-            {currentVolume ? `${currentVolume.title} · ` : ""}{currentSummary.title}
-          </span>}
-        </div>
-      </div>
-
-      <div className="novel-reader-search-wrap">
-        <div className="novel-reader-search-box">
-          <Search aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            onFocus={() => setSearchOpen(true)}
-            onChange={event => {
-              setSearchQuery(event.target.value)
-              setActiveMatchOcc(null)
-              setSearchOpen(true)
-            }}
-            placeholder="在本章或目录中搜索"
-            aria-label="在本章或目录中搜索"
-          />
-          {searchQuery ? <button
-            type="button"
-            className="novel-reader-search-clear"
-            aria-label="清空搜索"
-            onClick={() => { setSearchQuery(""); setActiveMatchOcc(null) }}
-          >
-            <X aria-hidden="true" />
-          </button> : <kbd className="novel-reader-kbd">Ctrl F</kbd>}
-        </div>
-
-        {searchOpen && searchQuery.trim().length > 0 && <div className="novel-reader-search-popover" role="region" aria-label="搜索结果">
-          <div className="novel-reader-search-section">
-            <h3>本章正文匹配 ({contentSearchResults.length})</h3>
-            {contentSearchResults.length === 0 ? <p className="novel-reader-search-empty">本章没有匹配文本</p>
-              : <ul>
-                {contentSearchResults.map(match => <li key={match.occurrence}>
-                  <button type="button" onClick={() => jumpToMatch(match.occurrence)}>
-                    <span>{match.preview}</span>
-                  </button>
-                </li>)}
-              </ul>}
-          </div>
-          <div className="novel-reader-search-section">
-            <h3>目录章节匹配 ({tocSearchResults.length})</h3>
-            {tocSearchResults.length === 0 ? <p className="novel-reader-search-empty">目录没有匹配标题</p>
-              : <ul>
-                {tocSearchResults.map(item => <li key={item.id}>
-                  <Link
-                    href={chapterReadHref(novelId, item.volumeId, item.id)}
-                    onClick={() => setSearchOpen(false)}
-                  >
-                    <span>{item.title}</span>
-                    <em>#{item.order}</em>
-                  </Link>
-                </li>)}
-              </ul>}
-          </div>
-        </div>}
-      </div>
-
-      <div className="novel-reader-topbar-actions">
         <button
           type="button"
-          className="novel-reader-icon-btn"
+          className="novel-reader-icon-btn novel-reader-tool-header"
           data-active={tocOpen || undefined}
-          onClick={() => setTocOpen(v => !v)}
+          aria-expanded={tocOpen}
           title="章节目录 (T)"
           aria-label="章节目录"
-          aria-expanded={tocOpen}
+          onClick={toggleToc}
         >
-          <ListTree aria-hidden="true" />
+          <PanelLeftClose aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="novel-reader-icon-btn"
+          className="novel-reader-icon-btn novel-reader-tool-settings"
           data-active={settingsOpen || undefined}
-          onClick={() => setSettingsOpen(v => !v)}
+          aria-expanded={settingsOpen}
           title="阅读设置 (S)"
           aria-label="阅读设置"
-          aria-expanded={settingsOpen}
+          onClick={toggleSettings}
         >
-          <SlidersHorizontal aria-hidden="true" />
+          <Settings aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="novel-reader-icon-btn"
+          className="novel-reader-icon-btn novel-reader-tool-fullscreen"
           data-active={fullscreen || undefined}
           onClick={() => { void toggleFullscreen() }}
           title={fullscreen ? "退出全屏" : "全屏阅读"}
@@ -606,31 +789,134 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
         >
           {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
         </button>
-        <Link href="/library" className="novel-reader-icon-btn" title="返回小说库" aria-label="返回小说库">
-          <LibraryBig aria-hidden="true" />
-        </Link>
+      </div>
+
+      <div className="novel-reader-topbar-center">
+        {currentSummary?.title.trim() && <button
+          type="button"
+          className="novel-reader-topbar-title"
+          title={`${currentSummary.title}（点击查看卷章信息）`}
+          onClick={toggleInfo}
+        >
+          {currentSummary.title}
+        </button>}
+      </div>
+
+      <div className="novel-reader-topbar-right">
+        <div className="novel-reader-search-wrap" data-open={searchOpen || undefined}>
+          <div className="novel-reader-search-box">
+            <Search aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onFocus={() => {
+                setInfoOpen(false)
+                setSettingsOpen(false)
+                setSearchOpen(true)
+              }}
+              onChange={event => {
+                setSearchQuery(event.target.value)
+                setActiveMatchOcc(null)
+                setInfoOpen(false)
+                setSettingsOpen(false)
+                setSearchOpen(true)
+              }}
+              placeholder="搜索本章或目录"
+              aria-label="搜索本章或目录"
+            />
+            {searchQuery ? <button
+              type="button"
+              className="novel-reader-search-clear"
+              aria-label="清空搜索"
+              onClick={() => { setSearchQuery(""); setActiveMatchOcc(null) }}
+            >
+              <X aria-hidden="true" />
+            </button> : <kbd className="novel-reader-kbd">Ctrl F</kbd>}
+          </div>
+
+          {searchOpen && searchQuery.trim().length > 0 && <div className="novel-reader-search-popover" role="region" aria-label="搜索结果">
+            <div className="novel-reader-search-section">
+              <h3>本章正文匹配 ({contentSearchResults.length})</h3>
+              {contentSearchResults.length === 0 ? <p className="novel-reader-search-empty">本章没有匹配文本</p>
+                : <ul>
+                  {contentSearchResults.map(match => <li key={match.occurrence}>
+                    <button type="button" onClick={() => jumpToMatch(match.occurrence)}>
+                      <span>{match.preview}</span>
+                    </button>
+                  </li>)}
+                </ul>}
+            </div>
+            <div className="novel-reader-search-section">
+              <h3>目录章节匹配 ({tocSearchResults.length})</h3>
+              {tocSearchResults.length === 0 ? <p className="novel-reader-search-empty">目录没有匹配标题</p>
+                : <ul>
+                  {tocSearchResults.map(item => <li key={item.id}>
+                    <Link
+                      href={chapterReadHref(novelId, item.volumeId, item.id)}
+                      onClick={() => setSearchOpen(false)}
+                    >
+                      <span>{item.title}</span>
+                      <em>#{item.order}</em>
+                    </Link>
+                  </li>)}
+                </ul>}
+            </div>
+          </div>}
+        </div>
+
+        <div className="novel-reader-topbar-actions">
+          <Link href="/library" className="novel-reader-icon-btn novel-reader-tool-library" title="返回小说库" aria-label="返回小说库">
+            <LibraryBig aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </header>
 
-    {/* Search backdrop dismissal */}
-    {searchOpen && <div className="novel-reader-search-backdrop" onClick={() => setSearchOpen(false)} aria-hidden="true" />}
+    {/* Click-outside backdrop for search, info, and settings popovers */}
+    {hasPopover && <div
+      className="novel-reader-popover-backdrop"
+      data-modal={infoOpen || settingsOpen || undefined}
+      onClick={closePopovers}
+      aria-hidden="true"
+    />}
 
-    {/* Main 3-Column Body */}
+    <ReaderInfoPopover
+      novelId={novelId}
+      book={book}
+      author={author}
+      totalWords={toc.wordCount}
+      totalChapters={orderedChapters.length}
+      currentIndex={currentIndex}
+      currentVolumeTitle={currentVolume?.title ?? null}
+      currentChapter={currentSummary}
+      chapterWordCount={chapterWordCount}
+      open={infoOpen}
+      onClose={() => setInfoOpen(false)}
+    />
+
+    <ReaderSettingsPanel
+      settings={settings}
+      onChange={updateSettings}
+      onReset={resetSettings}
+      open={settingsOpen}
+      onClose={() => setSettingsOpen(false)}
+    />
+
+    {/* Main Reading Area */}
     <div className="novel-reader-body">
       <ReaderTocPanel
         novelId={novelId}
         volumes={toc.volumes}
         chapters={toc.chapters}
-        activeChapterId={chapterId}
+        activeChapterId={effectiveChapterId}
         open={tocOpen}
         onClose={() => setTocOpen(false)}
-        onSelectChapter={() => { if (window.innerWidth < 1120) setTocOpen(false) }}
       />
 
-      {/* Mobile drawer scrim */}
-      {(tocOpen || settingsOpen) && <div
+      {tocOpen && <div
         className="novel-reader-drawer-scrim"
-        onClick={() => { setTocOpen(false); setSettingsOpen(false) }}
+        onClick={() => setTocOpen(false)}
         aria-hidden="true"
       />}
 
@@ -650,54 +936,27 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
           : chapterError ? <div className="novel-reader-center-state">
             <ContentFailure message={chapterError} retry={() => setChapterRevision(v => v + 1)} />
           </div>
-          : chapterLoading || !chapter ? <div className="novel-reader-center-state" role="status">
+          : chapterLoading || !activeChapter ? <div className="novel-reader-center-state" role="status">
             正在加载章节正文…
           </div>
           : settings.mode === "scroll" ? <div ref={scrollStageRef} className="novel-reader-scroll-stage" onScroll={handleScroll}>
-            <article
-              className="novel-reader-article"
-              style={{
-                maxWidth: `${settings.contentWidth}px`,
-                fontFamily: activeFontFamily,
-                fontSize: `${settings.fontSize}px`,
-                lineHeight: settings.lineHeight,
-              }}
-            >
-              <header className="novel-reader-chapter-header">
-                {currentVolume && <span className="novel-reader-volume-pill">{currentVolume.title}</span>}
-                <h1>{chapter.title}</h1>
-                <div className="novel-reader-chapter-stats">
-                  <span>第 {currentIndex + 1} / {orderedChapters.length} 章</span>
-                  <span>{chapterWordCount.toLocaleString()} 字</span>
-                  <span>更新于 {contentDate(chapter.updatedAt)}</span>
-                </div>
-              </header>
-
-              <div className="novel-reader-prose">{articleBody}</div>
-
-              <nav className="novel-reader-chapter-nav" aria-label="章节切换">
-                {prevChapter ? <button type="button" className="novel-reader-nav-card" onClick={() => navigateToChapter(prevChapter)}>
-                  <ChevronLeft aria-hidden="true" />
-                  <div>
-                    <small>上一章</small>
-                    <span>{prevChapter.title}</span>
-                  </div>
-                </button> : <span className="novel-reader-nav-placeholder">已是第一章</span>}
-
-                <button type="button" className="novel-reader-nav-toc" onClick={() => setTocOpen(true)}>
-                  <ListTree aria-hidden="true" />
-                  <span>目录</span>
-                </button>
-
-                {nextChapter ? <button type="button" className="novel-reader-nav-card is-next" onClick={() => navigateToChapter(nextChapter)}>
-                  <div>
-                    <small>下一章</small>
-                    <span>{nextChapter.title}</span>
-                  </div>
-                  <ChevronRight aria-hidden="true" />
-                </button> : <span className="novel-reader-nav-placeholder">已是最新章</span>}
-              </nav>
-            </article>
+            {(streamChapters.length > 0 ? streamChapters : [activeChapter]).map((item, index) => (
+              <StreamChapterArticle
+                key={item.id}
+                chapter={item}
+                showDivider={index > 0}
+                isActive={item.id === effectiveChapterId}
+                searchQuery={searchQuery}
+                activeMatchOcc={activeMatchOcc}
+                articleStyle={streamArticleStyle}
+              />
+            ))}
+            {appendingNext && <div className="novel-reader-stream-status" role="status">正在衔接下一章…</div>}
+            {!appendingNext && appendError && <div className="novel-reader-stream-status">
+              <span>{appendError}</span>
+              <button type="button" onClick={appendNextChapter}>重试</button>
+            </div>}
+            {!appendingNext && !appendError && !nextStreamSummary && <div className="novel-reader-stream-status">已至全书末章</div>}
           </div>
           : <div className="novel-reader-paged-stage">
             <button
@@ -729,15 +988,6 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
                     lineHeight: settings.lineHeight,
                   }}
                 >
-                  <header className="novel-reader-chapter-header is-paged">
-                    {currentVolume && <span className="novel-reader-volume-pill">{currentVolume.title}</span>}
-                    <h1>{chapter.title}</h1>
-                    <div className="novel-reader-chapter-stats">
-                      <span>第 {currentIndex + 1} / {orderedChapters.length} 章</span>
-                      <span>{chapterWordCount.toLocaleString()} 字</span>
-                      <span>更新于 {contentDate(chapter.updatedAt)}</span>
-                    </div>
-                  </header>
                   <div className="novel-reader-prose">{articleBody}</div>
                 </div>
               </div>
@@ -754,22 +1004,19 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
             </button>
           </div>}
       </div>
-
-      <ReaderSettingsPanel
-        settings={settings}
-        onChange={updateSettings}
-        onReset={resetSettings}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-      />
     </div>
 
     {/* Bottom Status & Navigation Bar */}
     <footer className="novel-reader-bottombar">
       <div className="novel-reader-bottom-left">
-        <button type="button" className="novel-reader-bottom-chapter" onClick={() => setTocOpen(v => !v)} title="切换目录">
-          <span>{currentSummary?.title ?? "章节目录"}</span>
-        </button>
+        {currentVolume?.title.trim() && <button
+          type="button"
+          className="novel-reader-bottom-chapter"
+          onClick={toggleToc}
+          title={currentVolume.title}
+        >
+          <span>{currentVolume.title}</span>
+        </button>}
       </div>
 
       <div className="novel-reader-bottom-center">
@@ -777,10 +1024,11 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
           type="button"
           className="novel-reader-bottom-step"
           disabled={!prevChapter}
+          aria-label="上一章"
+          title={prevChapter ? `上一章：${prevChapter.title}` : "已是第一章"}
           onClick={() => navigateToChapter(prevChapter)}
         >
           <ChevronLeft aria-hidden="true" />
-          <span>上一章</span>
         </button>
 
         {settings.mode === "paged" ? <div className="novel-reader-bottom-progress">
@@ -799,9 +1047,6 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
             className="novel-reader-progress-slider"
           />
         </div> : <div className="novel-reader-bottom-progress">
-          <span className="novel-reader-progress-text">
-            {currentIndex >= 0 ? `第 ${currentIndex + 1} / ${orderedChapters.length} 章` : "—"}
-          </span>
           <div className="novel-reader-progress-track" aria-hidden="true">
             <div className="novel-reader-progress-fill" style={{ width: `${Math.round(scrollRatio * 100)}%` }} />
           </div>
@@ -812,15 +1057,31 @@ function ReaderWorkspace({ novelId, volumeId, chapterId }: Props) {
           type="button"
           className="novel-reader-bottom-step"
           disabled={!nextChapter}
+          aria-label="下一章"
+          title={nextChapter ? `下一章：${nextChapter.title}` : "已是最新章"}
           onClick={() => navigateToChapter(nextChapter)}
         >
-          <span>下一章</span>
           <ChevronRight aria-hidden="true" />
         </button>
       </div>
 
       <div className="novel-reader-bottom-right">
-        <span>{orderedChapters.length > 0 && currentIndex >= 0 ? `${Math.round(((currentIndex + 1) / orderedChapters.length) * 100)}% 全书` : ""}</span>
+        {bookProgress !== null && <Tooltip>
+          <TooltipTrigger
+            render={<div />}
+            tabIndex={0}
+            className="novel-reader-book-ring"
+            aria-label={`全书进度 ${bookProgress}%（第 ${currentIndex + 1} / ${orderedChapters.length} 章）`}
+          >
+            <svg viewBox="0 0 24 24" className="size-full" role="progressbar" aria-label="全书阅读进度"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={bookProgress}>
+              <circle cx="12" cy="12" r="9" fill="none" stroke="var(--reader-border)" strokeWidth="2.5" />
+              {bookProgress > 0 && <circle cx="12" cy="12" r="9" fill="none" stroke="var(--reader-accent)" strokeWidth="2.5"
+                strokeLinecap="round" pathLength="100" strokeDasharray={`${bookProgress} 100`} transform="rotate(-90 12 12)" />}
+            </svg>
+          </TooltipTrigger>
+          <TooltipContent side="top" align="end">全书 {bookProgress}% · 第 {currentIndex + 1} / {orderedChapters.length} 章</TooltipContent>
+        </Tooltip>}
       </div>
     </footer>
   </div>

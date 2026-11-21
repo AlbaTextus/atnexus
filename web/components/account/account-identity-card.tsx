@@ -91,6 +91,6 @@ export function UserIdentityCard({ user }: { user: AccountUser }) {
     </div>
     </motion.div>
     </div>
-    <div className="account-member-controls"><Button type="button" variant="ghost" size="sm" onClick={flipCard} aria-controls={cardId} aria-label={showBack ? "查看身份卡正面" : "查看身份卡背面"}><Rotate3D data-icon="inline-start" />{showBack ? "翻回正面" : "查看背面"}</Button><span className="sr-only" role="status" aria-live="polite">{showBack ? "身份卡背面" : "身份卡正面"}</span></div>
+    <div className="account-member-controls"><Button type="button" variant="ghost" size="sm" onClick={flipCard} aria-controls={cardId} aria-label={showBack ? "查看身份卡正面" : "查看身份卡背面"}><Rotate3D data-icon="inline-start" className="text-sky-600 dark:text-sky-400" />{showBack ? "翻回正面" : "查看背面"}</Button><span className="sr-only" role="status" aria-live="polite">{showBack ? "身份卡背面" : "身份卡正面"}</span></div>
   </section>
 }

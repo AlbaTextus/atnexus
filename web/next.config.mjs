@@ -9,7 +9,7 @@ const nextConfig = {
   transpilePackages: ["shiki"],
   distDir: process.env.NEXT_OUTPUT_DIR || ".next",
   async headers() {
-    return ["/consent", "/account/:userId/security", "/account/security", "/account/:userId/key", "/account/key", "/admin/users", "/admin/imgbed"].map(source => ({ source, headers: [
+    return ["/consent", "/account/:userId/security", "/account/security", "/account/:userId/key", "/account/key", "/admin/users", "/admin/storage"].map(source => ({ source, headers: [
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
       { key: "Referrer-Policy", value: "no-referrer" },

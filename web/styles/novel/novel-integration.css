@@ -179,23 +179,49 @@
 .novel-demo .novel-book-header .cover-button:hover { transform: none; box-shadow: 0 24px 44px -12px rgb(38 43 65 / 28%); }
 .novel-demo .novel-book-header .cover-button img { width: 100%; height: 334px; object-fit: cover; }
 .novel-demo .novel-book-header .library-cover-fallback { height: 334px; }
-.novel-demo .novel-book-heading { min-width: 0; padding-top: 0; }
+.novel-demo .novel-book-heading { display: flex; flex-direction: column; min-width: 0; min-height: 310px; padding-top: 0; }
 .novel-demo .novel-book-heading h1 { margin: 0; color: var(--foreground); font-size: 34px; font-weight: 700; line-height: 1.45; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 .novel-demo .novel-book-author { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; font-size: 16px; line-height: 1.7; }
 .novel-demo .novel-book-author .author-name { font-size: inherit; font-weight: 500; }
 .novel-demo .novel-author-role { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
 .novel-demo .novel-author-role svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.6; align-self: center; }
-.novel-demo .novel-book-read-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 22px; }
+.novel-demo .novel-book-read-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: auto; padding-top: 28px; }
 .novel-demo .novel-read-primary,
-.novel-demo .novel-read-secondary { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 18px; border-radius: 999px; font-size: 13.5px; font-weight: 600; transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease; }
+.novel-demo .novel-read-secondary { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 18px; border-radius: 999px; font-size: 13.5px; font-weight: 600; transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease; }
 .novel-demo .novel-read-primary svg,
 .novel-demo .novel-read-secondary svg { width: 15px; height: 15px; flex-shrink: 0; }
-.novel-demo .novel-read-primary { background: #3d9b8f; color: #fff; box-shadow: 0 8px 18px -6px rgb(61 155 143 / 48%); }
-.novel-demo .novel-read-primary:hover { background: #33857a; transform: translateY(-1px); }
+.novel-demo .novel-read-primary,
+.novel-demo .novel-share-trigger { justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--background) 86%, transparent); box-shadow: 0 6px 16px -6px rgb(38 43 65 / 14%); }
+.novel-demo .novel-read-primary { color: #3b82f6; }
+.novel-demo .novel-share-trigger { display: inline-flex; align-items: center; color: #f59e0b; transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease; }
+.novel-demo .novel-read-primary svg,
+.novel-demo .novel-share-trigger svg { width: 17px; height: 17px; flex-shrink: 0; fill: color-mix(in srgb, currentColor 16%, transparent); }
+.novel-demo .novel-read-primary:hover { background: var(--background); border-color: color-mix(in srgb, #3b82f6 42%, var(--border)); color: #2563eb; transform: translateY(-1px); }
+.novel-demo .novel-share-trigger:hover { background: var(--background); border-color: color-mix(in srgb, #f59e0b 42%, var(--border)); color: #d97706; transform: translateY(-1px); }
+
+.novel-demo .novel-share-poster { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: radial-gradient(circle at 12% 10%, rgb(198 97 63 / 10%), transparent 55%), radial-gradient(circle at 90% 24%, rgb(82 137 199 / 10%), transparent 55%), var(--card); }
+.novel-demo .novel-share-poster-top { display: flex; gap: 16px; align-items: flex-start; }
+.novel-demo .novel-share-poster-cover { width: 96px; height: 132px; flex-shrink: 0; overflow: hidden; border-radius: 9px; border: 1px solid var(--border); background: var(--muted); box-shadow: 0 10px 20px -8px rgb(38 43 65 / 22%); }
+.novel-demo .novel-share-poster-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.novel-demo .novel-share-poster-cover .library-cover-fallback { height: 100%; font-size: 20px; font-weight: 600; }
+.novel-demo .novel-share-poster-meta { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
+.novel-demo .novel-share-poster-brand { font-size: 11px; font-weight: 600; color: #c6613f; letter-spacing: 0.4px; }
+.novel-demo .novel-share-poster-meta h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.novel-demo .novel-share-poster-author { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+.novel-demo .novel-share-poster-stats { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+.novel-demo .novel-share-poster-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.novel-demo .novel-share-poster-tags span { padding: 2px 9px; border-radius: 999px; background: var(--accent); color: var(--foreground); font-size: 11.5px; font-weight: 500; }
+.novel-demo .novel-share-poster-synopsis { margin: 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--foreground); font-size: 13px; line-height: 1.75; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.novel-demo .novel-share-poster-footer { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--border); }
+.novel-demo .novel-share-poster-footer strong { font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+.novel-demo .novel-share-poster-footer span { font-size: 11px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .novel-demo .novel-read-secondary { background: color-mix(in srgb, var(--background) 86%, transparent); border: 1px solid var(--border); color: var(--foreground); }
 .novel-demo .novel-read-secondary:hover { background: var(--background); transform: translateY(-1px); }
 .novel-demo .novel-read-resume-title { min-width: 0; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 12.5px; }
-@media (max-width: 640px) { .novel-demo .novel-book-read-actions { justify-content: center; } }
+@media (max-width: 640px) {
+  .novel-demo .novel-book-heading { min-height: 0; }
+  .novel-demo .novel-book-read-actions { justify-content: center; margin-top: 24px; padding-top: 0; }
+}
 .novel-demo .novel-book-divider { position: relative; left: 50%; width: 100cqw; height: 1px; margin: 0 0 28px; transform: translateX(-50%); border: 0; background: linear-gradient(to right, transparent, color-mix(in srgb, var(--foreground) 14%, transparent) 15%, color-mix(in srgb, var(--foreground) 14%, transparent) 85%, transparent); }
 .novel-author-link:hover { color: #5289c7; text-decoration: underline; text-underline-offset: 4px; }
 .novel-author-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 2px; }

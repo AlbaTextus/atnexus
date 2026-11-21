@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Link } from "next-view-transitions"
 import { ArrowRight, Check, Circle, CircleCheck, CircleX, ClipboardCheck, Clock3, FileClock, TriangleAlert, X } from "lucide-react"
@@ -166,38 +166,82 @@ function useReviewLookups(enabled: boolean): ReviewLookups {
   return lookups
 }
 
-function useNovelInfo(novelId: number | null) {
+function useNovelInfo(novelId: number | null, cache?: { current: Map<number, Novel> }) {
   const { request } = useNovelAccess()
-  const [loaded, setLoaded] = useState<{ novelId: number; novel?: Novel; error?: string } | null>(null)
+  const cached = novelId !== null ? cache?.current.get(novelId) : undefined
+  const [loaded, setLoaded] = useState<{ novelId: number; novel?: Novel; error?: string } | null>(
+    cached ? { novelId: novelId!, novel: cached } : null,
+  )
   useEffect(() => {
     if (novelId === null) return
+    const cachedNovel = cache?.current.get(novelId)
+    if (cachedNovel) setLoaded({ novelId, novel: cachedNovel })
     const controller = new AbortController()
     request<Novel>(`/api/v5/novelinfo?id=${novelId}`, controller.signal)
-      .then(novel => { if (!controller.signal.aborted) setLoaded({ novelId, novel }) })
-      .catch(reason => { if (!controller.signal.aborted) setLoaded({ novelId, error: contentErrorMessage(reason, "原小说资料加载失败。") }) })
+      .then(novel => {
+        if (controller.signal.aborted) return
+        cache?.current.set(novelId, novel)
+        setLoaded({ novelId, novel })
+      })
+      .catch(reason => {
+        if (!controller.signal.aborted && !cachedNovel) {
+          setLoaded({ novelId, error: contentErrorMessage(reason, "原小说资料加载失败。") })
+        }
+      })
     return () => controller.abort()
-  }, [novelId, request])
-  return loaded?.novelId === novelId ? loaded : null
+  }, [novelId, request, cache])
+  if (loaded?.novelId === novelId) return loaded
+  if (cached && novelId !== null) return { novelId, novel: cached }
+  return null
 }
 
 const novelFieldOrder = ["title", "status", "authorId", "platformId", "tagIds", "coverUrl", "summary"]
 const normalizeTagList = (value: unknown) =>
   Array.isArray(value) ? Array.from(new Set(value.filter((item): item is number => typeof item === "number" && Number.isSafeInteger(item) && item > 0))).sort((a, b) => a - b) : []
+const normalizeTagNameList = (value: unknown) =>
+  Array.isArray(value) ? Array.from(new Set(value.filter((item): item is string => typeof item === "string").map(item => item.trim()).filter(Boolean))) : []
 const normalizeText = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 
-function isNovelFieldChanged(key: string, before: unknown, after: unknown) {
-  if (key === "tagIds") {
-    const a = normalizeTagList(before), b = normalizeTagList(after)
-    return a.length !== b.length || a.some((id, index) => id !== b[index])
+function diffItems<T>(beforeItems: T[], afterItems: T[]) {
+  const beforeSet = new Set(beforeItems), afterSet = new Set(afterItems)
+  return {
+    removed: beforeItems.filter(item => !afterSet.has(item)),
+    added: afterItems.filter(item => !beforeSet.has(item)),
+    kept: afterItems.filter(item => beforeSet.has(item)),
   }
-  if (key === "title" || key === "summary" || key === "coverUrl") {
-    return normalizeText(before) !== normalizeText(after)
-  }
-  return (before ?? null) !== (after ?? null)
 }
 
-function NovelFieldDiffRow({ fieldKey, before, after, lookups }: { fieldKey: string; before: unknown; after: unknown; lookups: ReviewLookups }) {
+function getTagDiff(beforeIdsValue: unknown, afterIdsValue: unknown, afterNamesValue: unknown, lookups: ReviewLookups) {
+  const tagLabel = (id: number) => lookups.tags?.get(id) || `标签 #${id}`
+  const beforeIds = normalizeTagList(beforeIdsValue)
+  const afterIds = normalizeTagList(afterIdsValue)
+  if (Array.isArray(afterNamesValue)) {
+    const beforeLabels = Array.from(new Set(beforeIds.map(tagLabel)))
+    const afterLabels = Array.from(new Set([...afterIds.map(tagLabel), ...normalizeTagNameList(afterNamesValue)]))
+    return diffItems(beforeLabels, afterLabels)
+  }
+  const { removed, added, kept } = diffItems(beforeIds, afterIds)
+  return { removed: removed.map(tagLabel), added: added.map(tagLabel), kept: kept.map(tagLabel) }
+}
+
+function isNovelFieldChanged(key: string, current: Record<string, unknown>, payload: Record<string, unknown>, lookups: ReviewLookups) {
+  if (key === "tagIds") {
+    const { removed, added } = getTagDiff(current.tagIds, payload.tagIds, payload.tagNames, lookups)
+    return removed.length > 0 || added.length > 0
+  }
+  if (key === "authorId" && typeof payload.authorName === "string" && payload.authorId == null) {
+    return formatScalarField("authorId", current.authorId, lookups) !== (normalizeText(payload.authorName) || "未设置")
+  }
+  if (key === "title" || key === "summary" || key === "coverUrl") {
+    return normalizeText(current[key]) !== normalizeText(payload[key])
+  }
+  return (current[key] ?? null) !== (payload[key] ?? null)
+}
+
+function NovelFieldDiffRow({ fieldKey, current, payload, lookups }: { fieldKey: string; current: Record<string, unknown>; payload: Record<string, unknown>; lookups: ReviewLookups }) {
   const label = fields[fieldKey] || fieldKey
+  const before = current[fieldKey]
+  const after = payload[fieldKey]
   if (fieldKey === "title" || fieldKey === "summary") {
     return <div className="novel-history-view">
       <UnifiedDiffCard spec={{ title: label, build: () => buildTextDiffModel(normalizeText(before), normalizeText(after)) }} />
@@ -214,24 +258,21 @@ function NovelFieldDiffRow({ fieldKey, before, after, lookups }: { fieldKey: str
     </div>
   }
   if (fieldKey === "tagIds") {
-    const beforeIds = normalizeTagList(before), afterIds = normalizeTagList(after)
-    const beforeSet = new Set(beforeIds), afterSet = new Set(afterIds)
-    const removed = beforeIds.filter(id => !afterSet.has(id))
-    const added = afterIds.filter(id => !beforeSet.has(id))
-    const kept = afterIds.filter(id => beforeSet.has(id))
-    const tagLabel = (id: number) => lookups.tags?.get(id) || `标签 #${id}`
+    const { removed, added, kept } = getTagDiff(current.tagIds, payload.tagIds, payload.tagNames, lookups)
     return <div className="space-y-2 rounded-lg border p-3 text-sm">
       <p className="font-medium">{label}</p>
       <div className="flex flex-wrap gap-1.5">
-        {removed.map(id => <Badge key={`del-${id}`} variant="outline" className="border-red-200 bg-red-50 text-red-700 line-through dark:border-red-800 dark:bg-red-950 dark:text-red-300">− {tagLabel(id)}</Badge>)}
-        {added.map(id => <Badge key={`add-${id}`} variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">+ {tagLabel(id)}</Badge>)}
-        {kept.map(id => <Badge key={`keep-${id}`} variant="secondary">{tagLabel(id)}</Badge>)}
+        {removed.map(name => <Badge key={`del-${name}`} variant="outline" className="border-red-200 bg-red-50 text-red-700 line-through dark:border-red-800 dark:bg-red-950 dark:text-red-300">− {name}</Badge>)}
+        {added.map(name => <Badge key={`add-${name}`} variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">+ {name}</Badge>)}
+        {kept.map(name => <Badge key={`keep-${name}`} variant="secondary">{name}</Badge>)}
         {!removed.length && !added.length && !kept.length && <span className="text-muted-foreground">未设置</span>}
       </div>
     </div>
   }
   const beforeText = formatScalarField(fieldKey, before, lookups)
-  const afterText = formatScalarField(fieldKey, after, lookups)
+  const afterText = fieldKey === "authorId" && typeof payload.authorName === "string" && payload.authorId == null
+    ? normalizeText(payload.authorName) || "未设置"
+    : formatScalarField(fieldKey, after, lookups)
   return <div className="space-y-1.5 rounded-lg border p-3 text-sm">
     <p className="font-medium">{label}</p>
     <div className="flex flex-wrap items-center gap-2">
@@ -242,37 +283,43 @@ function NovelFieldDiffRow({ fieldKey, before, after, lookups }: { fieldKey: str
   </div>
 }
 
-function SubmittedPayload({ item, lookups }: { item: ReviewItem; lookups: ReviewLookups }) {
+function SubmittedPayload({ item, lookups, novelCache }: { item: ReviewItem; lookups: ReviewLookups; novelCache?: { current: Map<number, Novel> } }) {
   const payload = item.payload
   const isNovelUpdate = item.path === "/api/v2/novelinfo" && item.method === "PUT" && item.status !== "approved"
   const rawNovelId = isNovelUpdate ? Number(new URLSearchParams(item.query).get("id") || payload?.id) : NaN
   const novelId = Number.isSafeInteger(rawNovelId) && rawNovelId > 0 ? rawNovelId : null
-  const live = useNovelInfo(novelId)
+  const live = useNovelInfo(novelId, novelCache)
 
   if (!payload) return null
   if (novelId !== null) {
     if (!live) return <Skeleton className="h-40 w-full" />
     if (live.novel) {
       const current = live.novel as Record<string, unknown>
-      const keys = Object.keys(payload).filter(key => key !== "id")
+      const rawKeys = Object.keys(payload).filter(key => key !== "id")
+      const keys = rawKeys.filter(key => !(key === "tagNames" && rawKeys.includes("tagIds")) && !(key === "authorName" && rawKeys.includes("authorId")))
+        .map(key => key === "tagNames" ? "tagIds" : key === "authorName" ? "authorId" : key)
       keys.sort((a, b) => {
         const ai = novelFieldOrder.indexOf(a), bi = novelFieldOrder.indexOf(b)
         return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi)
       })
-      const changed = keys.filter(key => isNovelFieldChanged(key, current[key], payload[key]))
+      const changed = keys.filter(key => isNovelFieldChanged(key, current, payload, lookups))
       return <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="font-medium">《{live.novel.title}》</span>
           <Badge variant="outline">{changed.length > 0 ? `共 ${changed.length} 项改动` : "无字段改动"}</Badge>
         </div>
         {changed.length === 0 ? <p className="text-sm text-muted-foreground">提交内容与当前书库中的资料完全一致。</p>
-          : <div className="space-y-3">{changed.map(key => <NovelFieldDiffRow key={key} fieldKey={key} before={current[key]} after={payload[key]} lookups={lookups} />)}</div>}
+          : <div className="space-y-3">{changed.map(key => <NovelFieldDiffRow key={key} fieldKey={key} current={current} payload={payload} lookups={lookups} />)}</div>}
       </div>
     }
   }
+  const hasTagNames = Array.isArray(payload.tagNames)
+  const hasEmptyTagIds = Array.isArray(payload.tagIds) && payload.tagIds.length === 0
   return <div className="space-y-4">
     {live?.error && <p className="text-xs text-muted-foreground">{live.error}以下为提交的完整内容。</p>}
-    {Object.entries(payload).map(([key, value]) => <SubmittedValue key={key} fieldKey={key} name={fields[key] || key} value={value} lookups={lookups} />)}
+    {Object.entries(payload)
+      .filter(([key]) => !(key === "tagIds" && hasTagNames && hasEmptyTagIds) && !(key === "authorId" && typeof payload.authorName === "string" && payload.authorId == null))
+      .map(([key, value]) => <SubmittedValue key={key} fieldKey={key} name={key === "tagNames" && hasEmptyTagIds ? fields.tagIds : key === "authorName" ? fields.authorId : fields[key] || key} value={value} lookups={lookups} />)}
   </div>
 }
 
@@ -365,6 +412,7 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
   const [items, setItems] = useState<ReviewItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [detail, setDetail] = useState<ReviewItem | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -375,6 +423,16 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
   const [decisionError, setDecisionError] = useState("")
+  const listCacheRef = useRef(new Map<string, { items: ReviewItem[]; total: number }>())
+  const detailCacheRef = useRef(new Map<string, ReviewItem>())
+  const novelCacheRef = useRef(new Map<number, Novel>())
+  const lastRevisionRef = useRef(0)
+  if (lastRevisionRef.current !== revision) {
+    lastRevisionRef.current = revision
+    listCacheRef.current.clear()
+    detailCacheRef.current.clear()
+    novelCacheRef.current.clear()
+  }
   const lookups = useReviewLookups(authenticated && (own || (Boolean(policy) && !denied)))
   useEffect(() => {
     if (own || !accessReady || !authenticated) return
@@ -393,12 +451,23 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
     if (!accessReady || !authenticated) { if (accessReady && !authenticated) setLoading(false); return }
     if (!own && (!policy || denied)) { if (denied) setLoading(false); return }
     const controller = new AbortController()
-    setLoading(true); setError("")
     const query = new URLSearchParams({ offset: String(offset) })
     if (status !== "all") query.set("status", status)
+    const cacheKey = `${endpoint}|${status}|${offset}`
+    const cached = listCacheRef.current.get(cacheKey)
+    setError("")
+    if (cached) {
+      setItems(cached.items); setTotal(cached.total); setHasLoaded(true); setLoading(false)
+    } else {
+      setLoading(true)
+    }
     api<{ items: ReviewItem[]; total: number }>(`${endpoint}?${query}`, { signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) { setItems(result.items); setTotal(result.total) } })
-      .catch(reason => { if (!controller.signal.aborted) setError(failure(reason, login)) })
+      .then(result => {
+        if (controller.signal.aborted) return
+        listCacheRef.current.set(cacheKey, { items: result.items, total: result.total })
+        setItems(result.items); setTotal(result.total); setHasLoaded(true)
+      })
+      .catch(reason => { if (!controller.signal.aborted && !cached) setError(failure(reason, login)) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [own, accessReady, authenticated, endpoint, login, policy, denied, status, offset, revision])
@@ -406,10 +475,20 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
     setDetailError(""); setNote("")
     if (!selected || !accessReady || !authenticated) { setDetail(null); setDetailLoading(false); return }
     const controller = new AbortController()
-    setDetailLoading(true)
+    const cacheKey = `${endpoint}|${selected}`
+    const cached = detailCacheRef.current.get(cacheKey)
+    if (cached) {
+      setDetail(cached); setDetailLoading(false)
+    } else {
+      setDetailLoading(true)
+    }
     api<ReviewItem>(`${endpoint}/${selected}`, { signal: controller.signal })
-      .then(item => { if (!controller.signal.aborted) setDetail(item) })
-      .catch(reason => { if (!controller.signal.aborted) { setDetail(null); setDetailError(failure(reason, login)) } })
+      .then(item => {
+        if (controller.signal.aborted) return
+        detailCacheRef.current.set(cacheKey, item)
+        setDetail(item)
+      })
+      .catch(reason => { if (!controller.signal.aborted && !cached) { setDetail(null); setDetailError(failure(reason, login)) } })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false) })
     return () => controller.abort()
   }, [endpoint, login, selected, accessReady, authenticated, revision])
@@ -430,11 +509,17 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
     <div className="flex items-center gap-3"><TitleIcon aria-hidden="true" /><h1 className="text-2xl font-semibold">{title}</h1></div>
     {error && <Alert variant="destructive" className={destructiveAlert}><AlertDescription>{error}</AlertDescription></Alert>}
     {!accessReady ? <Skeleton className="h-60 w-full" /> : !authenticated ? <Card><CardContent className="flex flex-wrap items-center justify-between gap-4 py-6"><p className="text-sm text-muted-foreground">{login}</p><Button nativeButton={false} render={<Link href={`/login?return_to=${encodeURIComponent(pathname)}`} />}>登录</Button></CardContent></Card> : denied ? <Card><CardContent className="py-6">此页面仅供拥有审核权限的 LT3、LT4 用户使用。</CardContent></Card> : <>
-      <ToggleGroup value={[status]} disabled={busy} variant="pill" aria-label="审核状态" className="flex-wrap" onValueChange={values => { if (values[0]) { setStatus(values[0] as ReviewFilter); setOffset(0); setSelected(null) } }}>
+      <ToggleGroup value={[status]} disabled={busy} variant="pill" aria-label="审核状态" className="flex-wrap" onValueChange={values => {
+        if (!values[0]) return
+        const nextStatus = values[0] as ReviewFilter
+        const nextCached = listCacheRef.current.get(`${endpoint}|${nextStatus}|0`)
+        setStatus(nextStatus); setOffset(0)
+        setSelected(current => current && nextCached?.items.some(item => item.id === current) ? current : null)
+      }}>
         {(Object.keys(filterNames) as ReviewFilter[]).map(value => {
           const Icon = filterStyles[value].icon
           return <Tooltip key={value}>
-            <TooltipTrigger render={<ToggleGroupItem value={value} title={filterNames[value]} aria-label={filterNames[value]} className={`size-8 p-0 ${filterStyles[value].indicator}`} />}>
+            <TooltipTrigger render={<ToggleGroupItem value={value} aria-label={filterNames[value]} className={`size-8 p-0 ${filterStyles[value].indicator}`} />}>
               <Icon aria-hidden="true" className={`size-4 ${filterStyles[value].color}`} />
             </TooltipTrigger>
             <TooltipContent>{filterNames[value]}</TooltipContent>
@@ -443,21 +528,23 @@ function ReviewBoard({ view }: { view: keyof typeof views }) {
       </ToggleGroup>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-3" aria-label={list} aria-busy={loading}>
-          {loading ? <Skeleton className="h-60 w-full" /> : !error && !items.length ? <Card><CardContent className="py-6 text-center text-muted-foreground">{status === "all" ? "暂无提交" : `暂无${statuses[status]}提交`}</CardContent></Card> :
-            items.map(item => <Card key={item.id} onClick={() => setSelected(item.id)} className={`cursor-pointer transition-colors hover:bg-muted/40 ${selected === item.id ? "ring-1 ring-primary bg-muted/20" : ""}`}><CardContent className="space-y-3 py-4">
-              {own ? <div className="flex items-center gap-3"><span className="min-w-0 flex-1 truncate font-medium">{subject(item)}</span><ReviewStatusBadge status={item.status} /></div> : <>
-                <div className="flex items-center gap-3"><UserAvatar src={item.contributor.avatar} name={item.contributor.name} decorative className="size-8 shrink-0" /><span className="min-w-0 flex-1 truncate font-medium">{item.contributor.name}</span><ReviewStatusBadge status={item.status} /></div>
-                <p className="text-sm">{subject(item)}</p>
-              </>}
-              <div className="flex flex-wrap items-center justify-between gap-2"><time className="text-xs text-muted-foreground">{date(item.created_at)}</time><Button variant="outline" size="sm" disabled={busy} onClick={event => { event.stopPropagation(); setSelected(item.id) }}>查看提交</Button></div>
-            </CardContent></Card>)}
+          {!hasLoaded && loading ? <Skeleton className="h-60 w-full" /> : !error && !items.length ? <Card className={`transition-opacity duration-150 ${loading ? "opacity-60" : ""}`}><CardContent className="py-6 text-center text-muted-foreground">{status === "all" ? "暂无提交" : `暂无${statuses[status]}提交`}</CardContent></Card> :
+            <div className={`space-y-3 transition-opacity duration-150 ${loading ? "pointer-events-none opacity-60" : ""}`}>
+              {items.map(item => <Card key={item.id} onClick={() => setSelected(item.id)} className={`cursor-pointer transition-colors hover:bg-muted/40 ${selected === item.id ? "ring-1 ring-primary bg-muted/20" : ""}`}><CardContent className="space-y-3 py-4">
+                {own ? <div className="flex items-center gap-3"><span className="min-w-0 flex-1 truncate font-medium">{subject(item)}</span><ReviewStatusBadge status={item.status} /></div> : <>
+                  <div className="flex items-center gap-3"><UserAvatar src={item.contributor.avatar} name={item.contributor.name} decorative className="size-8 shrink-0" /><span className="min-w-0 flex-1 truncate font-medium">{item.contributor.name}</span><ReviewStatusBadge status={item.status} /></div>
+                  <p className="text-sm">{subject(item)}</p>
+                </>}
+                <div className="flex flex-wrap items-center justify-between gap-2"><time className="text-xs text-muted-foreground">{date(item.created_at)}</time><Button variant="outline" size="sm" disabled={busy} onClick={event => { event.stopPropagation(); setSelected(item.id) }}>查看提交</Button></div>
+              </CardContent></Card>)}
+            </div>}
           <nav aria-label={pages} className="flex items-center justify-between gap-2 text-sm"><Button variant="outline" disabled={busy || loading || offset === 0} onClick={() => setOffset(value => value - 20)}>上一页</Button><span>{Math.floor(offset / 20) + 1} / {Math.max(1, Math.ceil(total / 20))}</span><Button variant="outline" disabled={busy || loading || offset + 20 >= total} onClick={() => setOffset(value => value + 20)}>下一页</Button></nav>
         </div>
         <Card className="min-w-0 self-start"><CardHeader><CardTitle><h2>提交详情</h2></CardTitle></CardHeader><CardContent className={`space-y-5 transition-opacity duration-150 ${detailLoading && detail ? "opacity-60" : ""}`}>
-          {!selected ? <p className="text-sm text-muted-foreground">选择一项提交查看内容。</p> : detailError ? <Alert variant="destructive" className={destructiveAlert}><AlertDescription>{detailError}</AlertDescription></Alert> : !detail ? <Skeleton className="h-48 w-full" /> : <div key={detail.id} className="novel-motion-enter space-y-5">
+          {!selected ? <p className="text-sm text-muted-foreground">选择一项提交查看内容。</p> : detailError ? <Alert variant="destructive" className={destructiveAlert}><AlertDescription>{detailError}</AlertDescription></Alert> : !detail ? <Skeleton className="h-48 w-full" /> : <div key={detail.id} className="space-y-5">
             {!detail.payload && !illustrationChange(detail) && detail.query && <dl className="space-y-2">{Array.from(new URLSearchParams(detail.query)).map(([key, value]) => <div key={key} className="flex gap-3 text-sm"><dt>{key === "id" && detail.path === "/api/v2/illustrations" ? fields.imageId : fields[key] || key}</dt><dd>{value}</dd></div>)}</dl>}
-            <SubmittedIllustration key={detail.id} item={detail} />
-            <SubmittedPayload key={detail.id} item={detail} lookups={lookups} />
+            <SubmittedIllustration item={detail} />
+            <SubmittedPayload item={detail} lookups={lookups} novelCache={novelCacheRef} />
             {!own && detail.status === "pending" && detail.user_id === user?.id && <p className="text-sm text-muted-foreground">不能审核自己的提交。</p>}
             {detail.status === "pending" ? own ? <div className="border-t pt-4 text-sm"><ReviewStatusBadge status={detail.status} /></div> : <div className="flex flex-wrap justify-end gap-3">
               <Button variant="outline" className={rejectButton} disabled={busy || detail.user_id === user?.id} onClick={() => { setDecision("reject"); setDecisionError("") }}><X />驳回</Button>

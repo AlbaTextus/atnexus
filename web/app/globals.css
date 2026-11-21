@@ -10,6 +10,7 @@
 
 /* Keep the visual scale separate from the document's coordinate scale. */
 html { --site-scale: 0.9; --site-root-scale: var(--site-scale); zoom: var(--site-root-scale); }
+html:has(.novel-workspace.is-reader) { --site-scale: 1.1; }
 
 /* Password-manager overlays use viewport coordinates. Leave their document
    unscaled on auth and account/admin pages, and scale only the app-owned content. */

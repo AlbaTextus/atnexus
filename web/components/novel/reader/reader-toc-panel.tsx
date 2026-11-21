@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "next-view-transitions"
 import { ChevronRight, LocateFixed, X } from "lucide-react"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { TableOfContents } from "@/lib/athub/athub-client"
 import { chapterReadHref, groupTocByVolume, type TocChapter } from "@/lib/novel/reading"
 
@@ -36,7 +37,6 @@ function TocChapterList({ novelId, chapters, activeChapterId, activeRef, onSelec
           title={chapter.title}
         >
           <span className="novel-reader-toc-title">{chapter.title}</span>
-          <span className="novel-reader-toc-order">#{chapter.order}</span>
         </Link>
       </li>
     })}
@@ -122,21 +122,20 @@ export function ReaderTocPanel({ novelId, volumes, chapters, activeChapterId, op
         : volumeGroups.length > 0 ? <ul className="novel-reader-toc-volumes">
           {volumeGroups.map(group => {
             const isOpen = expanded.has(group.key)
-            return <li key={group.key} className="novel-reader-toc-volume-item">
-              <button
-                type="button"
-                className="novel-reader-toc-volume-btn"
-                aria-expanded={isOpen}
-                onClick={() => toggleVolume(group.key)}
-              >
+            return <Collapsible key={group.key} open={isOpen} onOpenChange={() => toggleVolume(group.key)} render={<li className="novel-reader-toc-volume-item" />}>
+              <CollapsibleTrigger className="novel-reader-toc-volume-btn">
                 <ChevronRight className="novel-reader-toc-chevron" aria-hidden="true" />
                 <span className="novel-reader-toc-volume-name" title={group.title}>{group.title}</span>
                 <span className="novel-reader-toc-volume-count">{group.chapters.length}</span>
-              </button>
-              {isOpen && (group.chapters.length > 0
-                ? <TocChapterList novelId={novelId} chapters={group.chapters} activeChapterId={activeChapterId} activeRef={activeRef} onSelectChapter={onSelectChapter} />
-                : <p className="novel-reader-toc-empty-vol">暂无章节</p>)}
-            </li>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="novel-reader-toc-volume-panel">
+                <div className="novel-reader-toc-volume-body">
+                  {group.chapters.length > 0
+                    ? <TocChapterList novelId={novelId} chapters={group.chapters} activeChapterId={activeChapterId} activeRef={activeRef} onSelectChapter={onSelectChapter} />
+                    : <p className="novel-reader-toc-empty-vol">暂无章节</p>}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           })}
         </ul>
         : <TocChapterList novelId={novelId} chapters={ungrouped} activeChapterId={activeChapterId} activeRef={activeRef} onSelectChapter={onSelectChapter} />}

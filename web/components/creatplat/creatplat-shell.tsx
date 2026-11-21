@@ -13,9 +13,9 @@ import { api } from "@/lib/api"
 import { hasOperation, type RolePolicy } from "@/lib/athub/athub-permissions"
 
 const sections = [
-  { href: "/creatplat/upload", title: "提交小说", icon: FilePlus2 },
-  { href: "/creatplat/submissions", title: "我的提交", icon: FileClock },
-  { href: "/creatplat/reviews", title: "审核中心", icon: ClipboardCheck },
+  { href: "/creatplat/upload", title: "提交小说", icon: FilePlus2, color: "text-sky-600 dark:text-sky-400" },
+  { href: "/creatplat/submissions", title: "我的提交", icon: FileClock, color: "text-amber-600 dark:text-amber-400" },
+  { href: "/creatplat/reviews", title: "审核中心", icon: ClipboardCheck, color: "text-emerald-600 dark:text-emerald-400" },
 ] as const
 
 export function CreatplatShell({ children }: { children: ReactNode }) {
@@ -51,7 +51,7 @@ export function CreatplatShell({ children }: { children: ReactNode }) {
     <a className="novel-skip" href="#creatplat-content">跳转到主要内容</a>
     <aside className="creatplat-sidebar" aria-label="创作者平台侧栏">
       <Link href="/creatplat" className="creatplat-brand" aria-label="创作者平台" title={collapsed ? "创作者平台" : undefined}>
-        <SquarePen aria-hidden="true" /><span className="creatplat-label">创作者平台</span>
+        <SquarePen className="text-pink-600 dark:text-pink-400" aria-hidden="true" /><span className="creatplat-label">创作者平台</span>
       </Link>
       <div className="creatplat-sidebar-body">
         {!collapsed && <div className="creatplat-search">
@@ -64,9 +64,9 @@ export function CreatplatShell({ children }: { children: ReactNode }) {
           </button>}
           <NovelAutoHeight open={collapsed || groupOpen || Boolean(query.trim())}>
           <div id="creatplat-navigation" className="creatplat-navigation">
-            {visibleSections.map(({ href, title, icon: Icon }) => <Link key={href} href={href} className="creatplat-nav-item"
+            {visibleSections.map(({ href, title, icon: Icon, color }) => <Link key={href} href={href} className="creatplat-nav-item"
               aria-current={pathname === href ? "page" : undefined} aria-label={title} title={collapsed ? title : undefined}>
-              <Icon aria-hidden="true" /><span className="creatplat-label">{title}</span>
+              <Icon className={color} aria-hidden="true" /><span className="creatplat-label">{title}</span>
             </Link>)}
             {!visibleSections.length && <p className="creatplat-search-empty" role="status">没有匹配的导航</p>}
           </div>
@@ -75,7 +75,7 @@ export function CreatplatShell({ children }: { children: ReactNode }) {
       </div>
       <div className="creatplat-sidebar-footer">
         <Link href="/library" className="creatplat-nav-item" aria-label="返回书库" title={collapsed ? "返回书库" : undefined}>
-          <LibraryBig aria-hidden="true" /><span className="creatplat-label">返回书库</span>
+          <LibraryBig className="text-blue-600 dark:text-blue-400" aria-hidden="true" /><span className="creatplat-label">返回书库</span>
         </Link>
         <div className="creatplat-sidebar-controls">
           <Button variant="ghost" size="icon" aria-label={collapsed ? "展开侧栏" : "收起侧栏"} aria-expanded={!collapsed} aria-controls="creatplat-navigation"

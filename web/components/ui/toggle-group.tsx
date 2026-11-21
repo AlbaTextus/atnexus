@@ -49,7 +49,7 @@ function ToggleGroup({
       style={{ "--gap": spacing } as React.CSSProperties}
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch",
-        variant === "pill" && "isolate rounded-full bg-accent p-1",
+        variant === "pill" && "isolate rounded-full bg-accent p-1 data-[size=sm]:rounded-full",
         className
       )}
       {...props}
@@ -85,7 +85,7 @@ function ToggleGroupItem({
           variant: context.variant || variant,
           size: context.size || size,
         }),
-        animatedPill && "relative transition-colors duration-200 hover:bg-transparent focus:z-auto focus-visible:z-auto aria-pressed:bg-transparent aria-pressed:shadow-none data-[state=on]:bg-transparent data-[state=on]:shadow-none motion-reduce:transition-none",
+        animatedPill && "relative rounded-full transition-colors duration-200 hover:bg-transparent focus:z-auto focus-visible:z-auto aria-pressed:bg-transparent aria-pressed:shadow-none data-[state=on]:bg-transparent data-[state=on]:shadow-none motion-reduce:transition-none",
         className
       )}
       {...props}

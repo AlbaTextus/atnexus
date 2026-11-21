@@ -60,7 +60,7 @@ export function ManagedUserKey({ user, onSaved, onLockChange }: {
   }
 
   return <section className="managed-user-panel space-y-4" aria-label="API 密钥管理">
-    <h3 className="flex items-center gap-2 font-semibold"><KeyRound className="size-4" />API 密钥</h3>
+    <h3 className="flex items-center gap-2 font-semibold"><KeyRound className="size-4 text-amber-600 dark:text-amber-400" />API 密钥</h3>
     {loading ? <Skeleton className="h-16 w-full" /> : access && <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">

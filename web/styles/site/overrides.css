@@ -164,16 +164,18 @@
 .device-fingerprint-value code { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; padding: 3px 9px; background: var(--muted); font-size: 14px; user-select: all; }
 .device-information { display: flex; flex-direction: column; gap: 9px; padding-top: 16px; }
 .device-information p { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
-.device-information svg { flex-shrink: 0; width: 17px; height: 17px; margin-top: 2px; color: var(--muted-foreground); }
+.device-information svg { flex-shrink: 0; width: 17px; height: 17px; margin-top: 2px; }
 .device-login-time { color: var(--muted-foreground); }
 .managed-user-login .managed-user-dialog-actions { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--border); }
 .managed-user-login { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
 .managed-user-login h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
-.managed-user-login h3 svg { color: var(--muted-foreground); }
-.managed-user-login dl { display: flex; flex-direction: column; gap: 20px; }
-.managed-user-login dl > div { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
-.managed-user-login dt { color: var(--muted-foreground); font-size: 12px; }
-.managed-user-login dd { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; }
+.managed-user-login dl { display: flex; flex-direction: column; }
+.managed-user-login dl > div { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; border-bottom: 1px solid var(--border); }
+.managed-user-login dl > div:first-child { padding-top: 0; }
+.managed-user-login dl > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.managed-user-login dt { display: flex; flex-shrink: 0; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; }
+.managed-user-login dt svg { width: 16px; height: 16px; flex-shrink: 0; }
+.managed-user-login dd { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
 .managed-user-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 1023px) {
   .managed-user-dialog { width: calc(100% - 24px); max-height: calc(100svh - 24px); border-radius: 20px; }

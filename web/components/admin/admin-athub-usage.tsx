@@ -39,28 +39,29 @@ export function AdminATHubUsage() {
   const [error, setError] = useState("")
 
   useEffect(() => {
-    let active = true
-    setLoading(true); setError(""); setDashboard(null)
-    void api<Dashboard>(`/api/v1/admin/athub/dashboard?days=${days}&rank_offset=${rankOffset}`)
-      .then(result => { if (active) setDashboard(result) })
-      .catch(reason => { if (active) setError(managementError(reason)) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    const controller = new AbortController()
+    setLoading(true); setError("")
+    void api<Dashboard>(`/api/v1/admin/athub/dashboard?days=${days}&rank_offset=${rankOffset}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setDashboard(result) })
+      .catch(reason => { if (!controller.signal.aborted) setError(managementError(reason)) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [days, rankOffset, revision])
 
   function changeDays(value: number) {
+    if (value === days) return
     setDays(value); setRankOffset(0)
   }
 
   return <section className="space-y-7" aria-labelledby="admin-usage-title">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <h1 id="admin-usage-title" className="text-2xl font-semibold tracking-tight">全站调用</h1>
-      <Button variant="outline" size="icon" aria-label="刷新全站调用统计" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw /></Button>
+      <Button variant="outline" size="icon" aria-label="刷新全站调用统计" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} /></Button>
     </div>
     {error && <Alert variant="destructive"><AlertCircle /><AlertDescription>{error}<Button variant="link" onClick={() => setRevision(value => value + 1)}>重试</Button></AlertDescription></Alert>}
     <ATHubUsagePanel usage={dashboard?.usage || null} days={days} loading={loading} onDaysChange={changeDays} />
     <Card aria-busy={loading}><CardHeader><CardTitle>用户调用排行榜</CardTitle></CardHeader><CardContent>
-      {loading ? <Skeleton className="h-64 w-full" /> : dashboard && <>
+      {!dashboard && loading ? <Skeleton className="h-64 w-full" /> : dashboard && <>
         {!dashboard.users.length ? <p className="py-6 text-center text-muted-foreground">所选时间范围暂无用户调用</p> :
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
             <thead className="text-xs text-muted-foreground"><tr className="border-b">{["排名", "用户", "总调用", "成功", "失败", "处理中", "最近调用"].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 pb-3 font-normal first:pl-0 last:pr-0">{label}</th>)}</tr></thead>

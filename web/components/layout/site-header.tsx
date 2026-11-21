@@ -7,7 +7,7 @@ import { BrandWordmark } from "@/components/layout/brand-wordmark"
 import { useHeaderCollapse } from "@/hooks/use-header-collapse"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-export type NavigationItem = { href: string; title: string; icon: LucideIcon; tone?: "blue" | "teal" | "violet" | "pink" | "orange"; leadingGap?: number }
+export type NavigationItem = { href: string; title: string; icon: LucideIcon; tone?: "blue" | "teal" | "violet" | "pink" | "orange" | "sky"; leadingGap?: number }
 export const navigationTransition = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const
 
 /** The account center and other AlbaTextus apps render the exact same header. */

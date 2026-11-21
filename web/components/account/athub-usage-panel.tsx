@@ -4,9 +4,9 @@ import { useMemo } from "react"
 import { Activity, CheckCircle2, XCircle } from "lucide-react"
 import { ATHubUsageChart, type UsagePoint } from "@/components/account/athub-usage-chart"
 import { APIRequestCode } from "@/components/account/api-request-code"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, StatCard } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 type CallQuota = { total_call_limit: number | null; remaining_calls: number | null }
@@ -67,11 +67,22 @@ export function ATHubUsagePanel({ usage, days, loading, onDaysChange, showQuota 
   return <div className="space-y-5" aria-busy={loading}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">调用统计</h2>
-      <div className="flex gap-1 rounded-lg bg-muted p-1" role="group" aria-label="统计时间范围">
-        {[1, 7, 30].map(value => <Button key={value} size="sm" variant={days === value ? "outline" : "ghost"} aria-pressed={days === value} onClick={() => onDaysChange(value)}>{value === 1 ? "近 24 小时" : `近 ${value} 天`}</Button>)}
-      </div>
+      <ToggleGroup
+        value={[String(days)]}
+        onValueChange={values => { if (values[0]) onDaysChange(Number(values[0])) }}
+        variant="pill"
+        size="lg"
+        spacing={1}
+        aria-label="统计时间范围"
+      >
+        {[1, 7, 30].map(value => (
+          <ToggleGroupItem key={value} value={String(value)} aria-label={value === 1 ? "近 24 小时" : `近 ${value} 天`} className="size-9 px-0 text-xs">
+            {value === 1 ? "24h" : `${value}d`}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
     </div>
-    {loading ? <div className="space-y-5"><div className={`grid gap-4 ${showQuota ? "grid-cols-4" : "grid-cols-3"}`}>{Array.from({ length: showQuota ? 4 : 3 }, (_, value) => <Skeleton key={value} className="h-32" />)}</div><Skeleton className="h-96 w-full" /></div> : usage && <>
+    {!usage && loading ? <div className="space-y-5"><div className={`grid gap-4 ${showQuota ? "grid-cols-4" : "grid-cols-3"}`}>{Array.from({ length: showQuota ? 4 : 3 }, (_, value) => <Skeleton key={value} className="h-32" />)}</div><Skeleton className="h-96 w-full" /></div> : usage && <>
       <div className={`grid gap-4 ${showQuota ? "grid-cols-4" : "grid-cols-3"}`}>
         <StatCard className="border border-border" label="总调用" value={number(usage.total_calls)} icon={<Activity />} tone="blue" />
         <StatCard className="border border-border" label="成功调用" value={number(usage.successful_calls)} icon={<CheckCircle2 />} tone="green" />

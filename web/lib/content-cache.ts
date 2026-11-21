@@ -4,6 +4,10 @@ const prefix = "atnexus:content-cache:v1:"
 const maxEntries = 48
 const maxBytes = 1024 * 1024
 
+function shouldPersistPath(path: string) {
+  return !/^\/api\/(?:v4\/history|v5\/content)(\?|$)/.test(path)
+}
+
 // Session-scoped content only. Credentials are never persisted. A fresh account
 // session must be obtained before selecting a cache, including after F5.
 export class ContentCache {
@@ -16,7 +20,7 @@ export class ContentCache {
       const stored: [string, Entry][] = JSON.parse(sessionStorage.getItem(prefix + scope) || "[]")
       if (Array.isArray(stored)) {
         for (const [path, entry] of stored.slice(-maxEntries)) {
-          if (typeof path === "string" && entry && typeof entry.expires === "number" && entry.expires > Date.now()) {
+          if (typeof path === "string" && shouldPersistPath(path) && entry && typeof entry.expires === "number" && entry.expires > Date.now()) {
             this.entries.set(path, entry)
           }
         }
@@ -83,8 +87,8 @@ export class ContentCache {
         entries = entries.slice(1)
         json = JSON.stringify(entries)
       }
-      // History need not survive reloads.
-      entries = entries.filter(([path]) => !/^\/api\/v4\/history(\?|$)/.test(path))
+      // Chapter bodies and revision history need not survive reloads.
+      entries = entries.filter(([path]) => shouldPersistPath(path))
       sessionStorage.setItem(prefix + this.scope, JSON.stringify(entries))
     } catch { /* Storage is optional. */ }
   }

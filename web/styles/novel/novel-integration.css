@@ -185,6 +185,17 @@
 .novel-demo .novel-book-author .author-name { font-size: inherit; font-weight: 500; }
 .novel-demo .novel-author-role { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
 .novel-demo .novel-author-role svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.6; align-self: center; }
+.novel-demo .novel-book-read-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 22px; }
+.novel-demo .novel-read-primary,
+.novel-demo .novel-read-secondary { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 18px; border-radius: 999px; font-size: 13.5px; font-weight: 600; transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease; }
+.novel-demo .novel-read-primary svg,
+.novel-demo .novel-read-secondary svg { width: 15px; height: 15px; flex-shrink: 0; }
+.novel-demo .novel-read-primary { background: #3d9b8f; color: #fff; box-shadow: 0 8px 18px -6px rgb(61 155 143 / 48%); }
+.novel-demo .novel-read-primary:hover { background: #33857a; transform: translateY(-1px); }
+.novel-demo .novel-read-secondary { background: color-mix(in srgb, var(--background) 86%, transparent); border: 1px solid var(--border); color: var(--foreground); }
+.novel-demo .novel-read-secondary:hover { background: var(--background); transform: translateY(-1px); }
+.novel-demo .novel-read-resume-title { min-width: 0; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 12.5px; }
+@media (max-width: 640px) { .novel-demo .novel-book-read-actions { justify-content: center; } }
 .novel-demo .novel-book-divider { position: relative; left: 50%; width: 100cqw; height: 1px; margin: 0 0 28px; transform: translateX(-50%); border: 0; background: linear-gradient(to right, transparent, color-mix(in srgb, var(--foreground) 14%, transparent) 15%, color-mix(in srgb, var(--foreground) 14%, transparent) 85%, transparent); }
 .novel-author-link:hover { color: #5289c7; text-decoration: underline; text-underline-offset: 4px; }
 .novel-author-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 2px; }

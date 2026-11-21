@@ -1,42 +1,43 @@
 "use client"
 
 import { useId, useRef, useState } from "react"
+import { Link } from "next-view-transitions"
 import { ChevronRight, FileText, Folder, ListTree } from "lucide-react"
 import type { TableOfContents } from "@/lib/athub/athub-client"
+import { chapterReadHref, groupTocByVolume } from "@/lib/novel/reading"
 import { ContentSectionHeading } from "./content-section-heading"
 import { NovelAutoHeight } from "@/components/novel/novel-motion"
 
 type Props = {
+  novelId: number
   volumes: TableOfContents["volumes"]
   chapters: TableOfContents["chapters"]
+  activeChapterId?: number | null
 }
 
-function ChapterTitles({ chapters }: { chapters: TableOfContents["chapters"] }) {
+function ChapterTitles({ novelId, chapters, activeChapterId }: {
+  novelId: number
+  chapters: TableOfContents["chapters"]
+  activeChapterId?: number | null
+}) {
   return chapters.length ? <ul className="novel-chapter-branches">
-    {chapters.map(chapter => <li className="novel-chapter-leaf" key={chapter.id}>
-      <FileText aria-hidden="true" />
-      <span title={chapter.title}>{chapter.title}</span>
-    </li>)}
+    {chapters.map(chapter => {
+      const isLastRead = activeChapterId === chapter.id
+      return <li className="novel-chapter-leaf" key={chapter.id} data-last-read={isLastRead || undefined}>
+        <Link href={chapterReadHref(novelId, chapter.volumeId, chapter.id)} className="novel-chapter-link">
+          <FileText aria-hidden="true" />
+          <span title={chapter.title}>{chapter.title}</span>
+          {isLastRead && <em className="novel-chapter-last-read">上次读到</em>}
+        </Link>
+      </li>
+    })}
   </ul> : <p className="novel-chapter-empty">暂无章节</p>
 }
 
-export function ChapterTree({ volumes, chapters }: Props) {
+export function ChapterTree({ novelId, volumes, chapters, activeChapterId }: Props) {
   const [selectedVolume, setSelectedVolume] = useState<number | "ungrouped" | null>(null)
   const catalogId = useId()
-  const orderedVolumes = [...volumes].sort((a, b) => a.order - b.order || a.id - b.id)
-  const orderedChapters = [...chapters].sort((a, b) => a.order - b.order || a.id - b.id)
-  const groups = new Map(orderedVolumes.map(volume => [volume.id, [] as TableOfContents["chapters"]]))
-  const ungrouped: TableOfContents["chapters"] = []
-  for (const chapter of orderedChapters) {
-    const group = chapter.volumeId === null ? undefined : groups.get(chapter.volumeId)
-    if (group) group.push(chapter)
-    else ungrouped.push(chapter)
-  }
-  const volumeGroups: { key: number | "ungrouped"; title: string; chapters: Props["chapters"] }[] =
-    orderedVolumes.map(volume => ({ key: volume.id, title: volume.title, chapters: groups.get(volume.id)! }))
-  if (orderedVolumes.length && ungrouped.length) {
-    volumeGroups.push({ key: "ungrouped", title: "未分卷", chapters: ungrouped })
-  }
+  const { volumeGroups, ungrouped } = groupTocByVolume(volumes, chapters)
   const active = volumeGroups.find(volume => volume.key === selectedVolume)
   const previous = useRef<typeof active>(undefined)
   if (active) previous.current = active
@@ -61,10 +62,14 @@ export function ChapterTree({ volumes, chapters }: Props) {
         <div id={`${catalogId}-chapters`} className="novel-chapter-content" role="region" data-open={Boolean(active)}
           aria-labelledby={active ? `${catalogId}-volume-${active.key}` : undefined} aria-hidden={!active} inert={!active || undefined} tabIndex={active ? 0 : -1}>
           <NovelAutoHeight open={Boolean(active)} clampToParent>
-            {shown && <div key={shown.key} className="novel-motion-enter"><ChapterTitles chapters={shown.chapters} /></div>}
+            {shown && <div key={shown.key} className="novel-motion-enter">
+              <ChapterTitles novelId={novelId} chapters={shown.chapters} activeChapterId={activeChapterId} />
+            </div>}
           </NovelAutoHeight>
         </div>
-      </> : <div className="novel-chapter-content" role="region" aria-label="章节" tabIndex={0}><ChapterTitles chapters={ungrouped} /></div>}
+      </> : <div className="novel-chapter-content" role="region" aria-label="章节" tabIndex={0}>
+        <ChapterTitles novelId={novelId} chapters={ungrouped} activeChapterId={activeChapterId} />
+      </div>}
     </div>
   </section>
 }

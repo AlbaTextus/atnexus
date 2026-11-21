@@ -1,9 +1,9 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "next-view-transitions";
 import { NovelCover } from "./novel-cover";
 import { MotionConfig } from "framer-motion";
-import { Archive, BookOpenText, CircleCheck, CircleEllipsis, ListTree, Tags, UserRound } from "lucide-react";
+import { Archive, BookOpen, BookOpenText, CircleCheck, CircleEllipsis, ListTree, RotateCcw, Tags, UserRound } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -15,6 +15,7 @@ import { ChapterTree } from "./chapter-tree";
 import { AuthorSection } from "./author-section";
 import { ContentSectionHeading } from "./content-section-heading";
 import type { NovelDetailModel } from "@/lib/novel/novel-view-models";
+import { chapterReadHref, groupTocByVolume, loadReadingProgress } from "@/lib/novel/reading";
 import { NovelEditable, NovelEditToolbar, useNovelEditor, useNovelPending } from "@/components/novel/novel-inline-editor";
 import { NovelPendingChanges } from "@/components/novel/novel-pending-changes";
 
@@ -26,6 +27,16 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
   const novel = editor?.preview ? {...savedNovel, ...editor.preview} : savedNovel;
   const [cover,setCover]=useState(false);
   const [failedBackdrop,setFailedBackdrop]=useState<string | null>(null);
+  const [resumeChapterId, setResumeChapterId] = useState<number | null>(null);
+  const novelId = Number(novel.id);
+  const orderedChapters = useMemo(() => groupTocByVolume(novel.volumes, novel.chapters).orderedChapters, [novel.volumes, novel.chapters]);
+  useEffect(() => {
+    const saved = loadReadingProgress(novelId);
+    setResumeChapterId(saved?.chapterId ?? null);
+  }, [novelId]);
+  const firstChapter = orderedChapters[0] ?? null;
+  const resumeChapter = resumeChapterId !== null ? orderedChapters.find(chapter => chapter.id === resumeChapterId) ?? null : null;
+  const primaryChapter = resumeChapter ?? firstChapter;
   const statusAppearance = {
     "已完结": { icon: CircleCheck, color: "text-emerald-500" },
     "连载中": { icon: CircleEllipsis, color: "text-yellow-500" },
@@ -46,6 +57,17 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
       <NovelPendingChanges field="title"/>
       <div className="novel-book-author"><span className="novel-author-role"><UserRound aria-hidden="true"/>作者</span><span className="author-name"><NovelEditable field="authorId">{novel.authorId === null ? novel.author : <Link className="novel-author-link" href={`/library?authorId=${novel.authorId}`}>{novel.author}</Link>}</NovelEditable></span></div>
       <NovelPendingChanges field="authorId"/>
+      {!catalogLoading && primaryChapter && <div className="novel-book-read-actions">
+        <Link href={chapterReadHref(novelId, primaryChapter.volumeId, primaryChapter.id)} className="novel-read-primary">
+          <BookOpen aria-hidden="true" />
+          <span>{resumeChapter ? "继续阅读" : "开始阅读"}</span>
+        </Link>
+        {resumeChapter && firstChapter && resumeChapter.id !== firstChapter.id && <Link href={chapterReadHref(novelId, firstChapter.volumeId, firstChapter.id)} className="novel-read-secondary">
+          <RotateCcw aria-hidden="true" />
+          <span>从头开始</span>
+        </Link>}
+        {resumeChapter && <span className="novel-read-resume-title" title={resumeChapter.title}>上次读到：{resumeChapter.title}</span>}
+      </div>}
     </div>
   </section>
   <hr className="novel-book-divider"/>
@@ -70,7 +92,7 @@ export function NovelDetailView({novel: savedNovel,catalogLoading=false,catalogE
     {catalogLoading || catalogError ? <section className="panel novel-chapter-catalog" aria-labelledby="novel-catalog-heading">
       <ContentSectionHeading id="novel-catalog-heading" icon={ListTree} className="catalog-heading">目录</ContentSectionHeading>
       {catalogLoading ? <div className="novel-page-loading" role="status">正在加载目录…</div> : <div role="alert">{catalogError}</div>}
-    </section> : <ChapterTree volumes={novel.volumes} chapters={novel.chapters}/>}
+    </section> : <ChapterTree novelId={novelId} volumes={novel.volumes} chapters={novel.chapters} activeChapterId={resumeChapter?.id ?? null}/>}
     <AuthorSection key={`${novel.id}:${novel.authorId}`} novelId={novel.id} authorId={novel.authorId}/>
   </div></div>
   </main>

@@ -27,14 +27,15 @@ export function NovelShell({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [])
 
+  const isReader = /^\/library\/books\/\d+\/read(\/|$)/.test(pathname)
   const activeSection = novelSections.find(section => section.href === pathname ||
     (section.id === "library" && pathname.startsWith("/library/books/")))
 
-  return <div ref={root} className="novel-workspace">
+  return <div ref={root} className={`novel-workspace${isReader ? " is-reader" : ""}`}>
       <a className="novel-skip" href="#novel-content">跳转到主要内容</a>
-      <SiteHeader items={[...novelSections]} activeHref={activeSection?.href} navigationLabel="小说库导航"
+      {!isReader && <SiteHeader items={[...novelSections]} activeHref={activeSection?.href} navigationLabel="小说库导航"
         routeKey={pathname} LinkComponent={Link}
-        actions={<NovelUserMenu user={user} />} />
-      <main id="novel-content" tabIndex={-1} className="novel-surface">{children}</main>
+        actions={<NovelUserMenu user={user} />} />}
+      <main id="novel-content" tabIndex={-1} className={`novel-surface${isReader ? " is-reader" : ""}`}>{children}</main>
     </div>
 }

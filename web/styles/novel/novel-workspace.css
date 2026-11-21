@@ -20,6 +20,21 @@
   outline: none;
 }
 
+.novel-workspace.is-reader {
+  height: calc(100vh / var(--site-scale, 1));
+  height: calc(100svh / var(--site-scale, 1));
+  min-height: 0;
+  overflow: hidden;
+}
+
+.novel-surface.is-reader {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
 .novel-surface .page-shell { margin-inline: auto; }
 
 /* Let the detail cover continue behind the sticky navigation without moving

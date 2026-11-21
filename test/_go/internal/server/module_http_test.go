@@ -171,6 +171,22 @@ func TestATHubV5Boundary(t *testing.T) {
 	}
 }
 
+func TestATHubV5AdminDatabaseSizeRoute(t *testing.T) {
+	content := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatalf("database size request reached content handler: %s %s", r.Method, r.URL.Path)
+	})
+	admin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"sizeBytes":123456}`))
+	})
+	handler := NewATHubHandler(content, nil, admin)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v5/admin/database-size", nil))
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sizeBytes":123456}` {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
 // Health lives under the module prefix and never reaches the content engine,
 // where it would be authenticated and recorded as an API call.
 func TestATHubV5Health(t *testing.T) {

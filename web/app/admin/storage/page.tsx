@@ -1,5 +1,5 @@
-import { AdminImgbed } from "@/components/admin/admin-imgbed"
+import { AdminStorage } from "@/components/admin/admin-storage"
 
-export default function AdminImgbedPage() {
-  return <AdminImgbed />
+export default function AdminStoragePage() {
+  return <AdminStorage />
 }

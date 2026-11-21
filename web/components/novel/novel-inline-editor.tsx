@@ -191,11 +191,27 @@ export function NovelEditorProvider({ id, children }: { id: number; children: Re
 
   function change<K extends keyof Draft>(field: K, value: Draft[K]) {
     if (submitting.current) return
-    setDraft(current => current && {
-      ...current, [field]: value,
-      ...(field === "platformId" && value !== current.platformId ? { authorId: null, authorName: null } : {}),
-      ...(field === "authorName" ? { authorId: null } : {}),
-      ...(field === "tagNames" ? { tagIds: [] } : {}),
+    setDraft(current => {
+      if (!current) return current
+      if (field === "platformId") {
+        const platformId = value as Draft["platformId"]
+        if (platformId === current.platformId) return current
+        const authorName = current.authorName ?? catalog?.authors.find(author => author.id === current.authorId)?.name ?? null
+        const originalAuthorName = catalog?.authors.find(author => author.id === catalog.book.authorId)?.name ?? null
+        const returningToOriginalPlatform = platformId === catalog?.book.platformId
+        const restoreOriginalAuthor = returningToOriginalPlatform && authorName === originalAuthorName
+        return {
+          ...current,
+          platformId,
+          authorId: restoreOriginalAuthor ? catalog?.book.authorId ?? null : null,
+          authorName: restoreOriginalAuthor ? null : authorName,
+        }
+      }
+      return {
+        ...current, [field]: value,
+        ...(field === "authorName" ? { authorId: null } : {}),
+        ...(field === "tagNames" ? { tagIds: [] } : {}),
+      }
     })
     setError(""); setNotice("")
   }

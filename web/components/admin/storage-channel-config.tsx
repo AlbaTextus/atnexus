@@ -7,11 +7,11 @@ import { feedback } from "@/lib/feedback"
 import {
   channelBytes,
   formatBytes,
-  imgbedError,
+  storageError,
   type QuotaResponse,
   type StorageChannel,
   type UploadConfig,
-} from "@/lib/admin/imgbed"
+} from "@/lib/admin/storage"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -123,7 +123,7 @@ function validateEndpoint(raw: string): string | null {
   }
 }
 
-export function ImgbedChannelConfig({
+export function StorageChannelConfig({
   config,
   quota,
   loading,
@@ -157,7 +157,7 @@ export function ImgbedChannelConfig({
       onSaved()
       return true
     } catch (reason) {
-      const msg = imgbedError(reason)
+      const msg = storageError(reason)
       setError(msg)
       setDialogError(msg)
       return false

@@ -84,7 +84,7 @@ export function LoginForm({ returnTo, oauthError, maintenance = false }: LoginFo
   }
 
   async function passkeyLogin() {
-    if (pending || !verification.ready) return
+    if (pending) return
     setError("")
     if (!browserSupportsWebAuthn()) {
       setError("当前浏览器不支持通行密钥，请使用邮箱和密码登录。")
@@ -92,7 +92,7 @@ export function LoginForm({ returnTo, oauthError, maintenance = false }: LoginFo
     }
     setPasskeyBusy(true)
     try {
-      const ceremony = await api<PasskeyOptions>("/api/v1/passkeys/login/options", { method: "POST", headers: verification.headers })
+      const ceremony = await api<PasskeyOptions>("/api/v1/passkeys/login/options", { method: "POST" })
       const assertion = await startAuthentication({ optionsJSON: ceremony.publicKey as never })
       const user = await api<UserResponse>("/api/v1/passkeys/login/finish", {
         method: "POST",
@@ -102,7 +102,6 @@ export function LoginForm({ returnTo, oauthError, maintenance = false }: LoginFo
       redirectWithFeedback(user.profile_setup_required ? profileSetupPath(destination) : destination, "登录成功")
     } catch (reason) {
       setError(authErrorMessage(reason, "通行密钥登录失败，请重试或使用邮箱登录。"))
-      verification.reset()
       setPasskeyBusy(false)
     }
   }
@@ -146,8 +145,8 @@ export function LoginForm({ returnTo, oauthError, maintenance = false }: LoginFo
       </form>
 
       <FieldSeparator className="my-6" />
-      <SocialLogin returnTo={destination} disabled={pending || !verification.ready} onBusyChange={setSocialBusy} verificationHeaders={verification.headers} onAttemptFailed={verification.reset}>
-        <Button type="button" variant="outline" size="sm" onClick={passkeyLogin} disabled={pending || !verification.ready} className="h-11 min-w-0 px-1.5 max-[400px]:flex-col max-[400px]:gap-0.5" aria-label={passkeyBusy ? "正在验证通行密钥" : "使用通行密钥登录"}>
+      <SocialLogin returnTo={destination} disabled={pending} onBusyChange={setSocialBusy}>
+        <Button type="button" variant="outline" size="sm" onClick={passkeyLogin} disabled={pending} className="h-11 min-w-0 px-1.5 max-[400px]:flex-col max-[400px]:gap-0.5" aria-label={passkeyBusy ? "正在验证通行密钥" : "使用通行密钥登录"}>
           {passkeyBusy ? <Spinner data-icon="inline-start" aria-hidden="true" /> : <KeyRound data-icon="inline-start" aria-hidden="true" />}
           <span className="truncate">{passkeyBusy ? "验证中…" : "通行密钥"}</span>
         </Button>

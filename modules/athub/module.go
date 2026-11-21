@@ -101,7 +101,12 @@ func New(ctx context.Context, cfg Config, logger *slog.Logger) (*Module, error) 
 
 func (m *Module) Handler() http.Handler          { return m.handler }
 func (m *Module) Ping(ctx context.Context) error { return m.pool.Ping(ctx) }
-func (m *Module) Close()                         { m.pool.Close() }
+func (m *Module) DatabaseSize(ctx context.Context) (int64, error) {
+	var size int64
+	err := m.pool.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&size)
+	return size, err
+}
+func (m *Module) Close() { m.pool.Close() }
 
 // Rehearsal receives what a rehearsed change would alter; see WithRehearsal.
 type Rehearsal = storage.Rehearsal

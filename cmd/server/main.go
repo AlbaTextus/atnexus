@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AlbaTextus/atnexus/internal/apibase"
 	"github.com/AlbaTextus/atnexus/internal/config"
 	"github.com/AlbaTextus/atnexus/internal/server"
 	"github.com/AlbaTextus/atnexus/internal/store"
@@ -24,6 +26,7 @@ import (
 	mailapi "github.com/AlbaTextus/atnexus/modules/mail/api"
 	"github.com/AlbaTextus/atnexus/modules/oauth"
 	"github.com/AlbaTextus/atnexus/modules/oauth/api"
+	"github.com/AlbaTextus/atnexus/pkg/auth"
 	"github.com/joho/godotenv"
 )
 
@@ -67,6 +70,44 @@ func healthcheck() error {
 		return fmt.Errorf("unhealthy: status %d", response.StatusCode)
 	}
 	return nil
+}
+
+func novelDatabaseSizeHandler(sessions auth.Verifier, size func(context.Context) (int64, error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			apibase.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method_not_allowed"})
+			return
+		}
+		if sessions == nil || size == nil {
+			apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "service_unavailable"})
+			return
+		}
+		if r.Header.Get("Authorization") != "" {
+			apibase.WriteJSON(w, http.StatusForbidden, map[string]string{"error": "admin_required"})
+			return
+		}
+		identity, err := sessions.VerifySession(r)
+		if err != nil {
+			if errors.Is(err, auth.ErrUnauthenticated) {
+				apibase.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "login_required"})
+			} else {
+				apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "authentication_unavailable"})
+			}
+			return
+		}
+		if identity.Role != "ADMIN" && identity.Role != "SUPER_ADMIN" {
+			apibase.WriteJSON(w, http.StatusForbidden, map[string]string{"error": "admin_required"})
+			return
+		}
+		bytes, err := size(r.Context())
+		if err != nil {
+			apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database_unavailable"})
+			return
+		}
+		apibase.WriteJSON(w, http.StatusOK, map[string]int64{"sizeBytes": bytes})
+	})
 }
 
 func run(logger *slog.Logger) error {
@@ -147,7 +188,7 @@ func run(logger *slog.Logger) error {
 	requestTimeout := max(cfg.HTTPRequestTimeout, 30*time.Second)
 	contentOrigins := append([]string{cfg.AuthUIURL}, cfg.WebAuthnRPOrigins...)
 	oauthHandler := server.ModuleHTTP(api.Router(), cfg.HTTPRequestTimeout, logger, contentOrigins...)
-	athubHandler := server.ModuleHTTP(server.NewATHubHandler(hub.Handler(), hub.Ping), requestTimeout, logger, contentOrigins...)
+	athubHandler := server.ModuleHTTP(server.NewATHubHandler(hub.Handler(), hub.Ping, novelDatabaseSizeHandler(sessions, hub.DatabaseSize)), requestTimeout, logger, contentOrigins...)
 	creatorHandler := server.ModuleHTTP(creators.Router(), requestTimeout, logger, contentOrigins...)
 	// Mail keeps the account deadline, which covers one 10s SMTP delivery.
 	mailHandler := server.ModuleHTTP(mailapi.New(cfg, st, logger, api).Router(), cfg.HTTPRequestTimeout, logger, contentOrigins...)

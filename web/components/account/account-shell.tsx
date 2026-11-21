@@ -41,7 +41,7 @@ const adminNavigation: NavigationItem[] = [
   { href: "/admin/usage", title: "调用统计", icon: ChartColumn, tone: "teal" },
   { href: "/admin/applications", title: "应用接入", icon: LayoutGrid, tone: "violet" },
   { href: "/admin/settings", title: "配置", icon: Settings2, tone: "pink" },
-  { href: "/admin/storage", title: "图床管理", icon: HardDrive, tone: "sky" },
+  { href: "/admin/storage", title: "存储管理", icon: HardDrive, tone: "sky" },
 ]
 
 export function AccountShell({ children, area = "account", initialUser }: { children: ReactNode; area?: "account" | "admin"; initialUser?: AccountUser }) {

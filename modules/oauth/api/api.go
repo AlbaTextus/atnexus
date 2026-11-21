@@ -538,9 +538,6 @@ func (a *API) passkeyRegistrationFinish(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *API) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
-	if !a.verifyHuman(w, r) {
-		return
-	}
 	options, ceremonyToken, err := a.passkey.BeginLogin(r.Context())
 	if err != nil {
 		a.Log.Error("begin passkey login", "error", err)

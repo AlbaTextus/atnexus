@@ -11,9 +11,17 @@ import (
 
 // NewATHubHandler exposes the v5 module boundary while the existing content
 // engine, access policies and persisted audit labels retain their v2 contract.
-func NewATHubHandler(content http.Handler, ping func(context.Context) error) http.Handler {
+func NewATHubHandler(content http.Handler, ping func(context.Context) error, adminDatabaseSize ...http.Handler) http.Handler {
 	legacy := NewContentHandler(content, ping)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v5/admin/database-size" {
+			if len(adminDatabaseSize) == 0 || adminDatabaseSize[0] == nil {
+				apibase.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+				return
+			}
+			adminDatabaseSize[0].ServeHTTP(w, r)
+			return
+		}
 		// Health is answered before the content engine, so probes are neither
 		// authenticated nor recorded as API calls.
 		if r.URL.Path == "/api/v5/healthz" {

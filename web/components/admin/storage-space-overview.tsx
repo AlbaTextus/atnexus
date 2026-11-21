@@ -11,7 +11,7 @@ import {
   type QuotaResponse,
   type StorageChannel,
   type UploadConfig,
-} from "@/lib/admin/imgbed"
+} from "@/lib/admin/storage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, StatCard } from "@/components/ui/card"
@@ -29,13 +29,15 @@ type ChannelRow = {
 
 const number = (value: number) => value.toLocaleString("zh-CN")
 
-export function ImgbedSpaceOverview({
+export function StorageSpaceOverview({
   quota,
   config,
+  novelDatabaseSize,
   loading,
 }: {
   quota: QuotaResponse | null
   config: UploadConfig | null
+  novelDatabaseSize: number | null
   loading: boolean
 }) {
   const [spaceView, setSpaceView] = useState<"detail" | "group">("detail")
@@ -119,7 +121,7 @@ export function ImgbedSpaceOverview({
   if (loading && !quota) {
     return (
       <div className="space-y-5" aria-label="正在加载空间占用">
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
           {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-28" />)}
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
@@ -132,7 +134,7 @@ export function ImgbedSpaceOverview({
 
   return (
     <div className="space-y-5" aria-busy={loading}>
-      <div className="user-stats grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="user-stats grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <StatCard
           label="总空间占用"
           value={quota ? formatBytes(totalBytes) : "—"}
@@ -160,6 +162,13 @@ export function ImgbedSpaceOverview({
           icon={<Layers size={18} />}
           tone="muted"
           note="未过期的分块上传任务"
+        />
+        <StatCard
+          label="小说数据库"
+          value={novelDatabaseSize === null ? "—" : formatBytes(novelDatabaseSize)}
+          icon={<Server size={18} />}
+          tone="muted"
+          note="ATHub PostgreSQL 数据库"
         />
       </div>
 

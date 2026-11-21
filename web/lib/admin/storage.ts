@@ -131,15 +131,15 @@ export function formatDateTime(value: string | number | null | undefined): strin
   })
 }
 
-export function imgbedError(error: unknown): string {
+export function storageError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return "登录已过期，请重新登录。"
-    if (error.code === "permission_denied" || error.code === "admin_required") return "图床管理仅限管理员访问。"
+    if (error.code === "permission_denied" || error.code === "admin_required") return "存储管理仅限管理员访问。"
     if (error.code === "invalid_origin") return "来源校验失败，请刷新页面后重试。"
     if (error.code === "invalid_image_request") return "配置参数不合法，请检查名称、地址、配额或凭据后重试。"
     if (error.code === "invalid_key_request") return "Key 参数不合法，请检查名称、权限与有效期（须为未来时间）。"
     if (error.code === "key_not_found") return "API Key 不存在或已被移除。"
-    if (error.code === "image_storage_unavailable") return "图床存储服务暂时不可用，请稍后重试。"
+    if (error.code === "image_storage_unavailable") return "存储服务暂时不可用，请稍后重试。"
     if (error.code === "key_store_unavailable" || error.code === "authentication_unavailable") return "账户认证服务暂时不可用，请稍后重试。"
     if (error.status >= 500) return "图床服务响应异常，请稍后重试。"
     return error.message

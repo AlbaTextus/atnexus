@@ -1,0 +1,3 @@
+{
+  "install": "go mod download && CI=true pnpm install --frozen-lockfile && npm --prefix modules/athub ci --replace-registry-host=always --no-audit --no-fund"
+}
